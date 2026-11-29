@@ -5,3 +5,4 @@ Apps Script pages always show Google's icon, so the home screen shortcut points 
 
 - `/` – open the app, or follow the steps to add the icon.
 - `/?app=1` – what the home screen icon opens: it goes straight to the app.
+- `/add/` – a second icon, **Add fill-up**, that opens the app straight to the new fill-up form (`exec?add=1`).
