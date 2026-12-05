@@ -108,6 +108,18 @@
   @media (prefers-reduced-motion:reduce){.lseat.late{animation:none}}
   .rebuy{margin-top:6px;min-height:36px;font-size:13px;border-radius:999px;background:var(--gold);color:var(--gold-ink);padding:0 14px}
   .blindtag{font-size:11px;font-weight:800;letter-spacing:.06em;color:#CFE3D6;background:rgba(255,255,255,.08);border-radius:6px;padding:2px 6px;margin-top:2px}
+  .ava{border-radius:50%;color:#10201A;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex:none;letter-spacing:.02em;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+  .lseat>.ava{position:absolute;top:-13px;left:-13px;border:2px solid #0E2219}
+  .betchip.fly{animation:chipIn .6s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes chipIn{from{left:var(--sx);top:var(--sy);opacity:.2;transform:translate(-50%,-50%) scale(.6)}}
+  .potnum.bump{animation:bump .5s ease-out}
+  @keyframes bump{40%{transform:scale(1.14)}}
+  .flychip{position:absolute;transform:translate(-50%,-50%);background:var(--gold);color:var(--gold-ink);font-weight:800;border-radius:999px;padding:6px 14px;font-size:18px;z-index:5;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap}
+  .banner.win{background:var(--gold);color:var(--gold-ink);font-weight:800;font-size:20px;animation:bump .6s ease-out}
+  @media (prefers-reduced-motion:reduce){.betchip.fly,.potnum.bump,.banner.win{animation:none}}
+  .lb{display:grid;grid-template-columns:28px minmax(0,1fr) 52px 44px 76px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .lb .n{text-align:right;font-variant-numeric:tabular-nums}
+  .lb.h{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
   .conn{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted);margin-top:3px;white-space:nowrap}
   .dot{width:8px;height:8px;border-radius:50%;background:#6FD39C;flex:none}
   .dot.off{background:#6B7F75} .dot.none{background:transparent;border:1.5px solid #6B7F75}
@@ -291,6 +303,9 @@ const Net = {
     if(this.mode==="firebase") return FB.remove(FB.ref(this.db,"tables/"+code)).catch(()=>{});
     if(this.mode==="local"){ try{ localStorage.removeItem("lnet:"+code); }catch(_){} this.lset(code,{claims:{},presence:{}},"state"); }
   },
+  saveHistory(id, rec){ if(this.mode==="firebase") return FB.set(FB.ref(this.db,"history/"+id), rec).catch(e=>console.error(e)); return Promise.resolve(); },
+  loadHistory(){ if(this.mode==="firebase") return FB.get(FB.ref(this.db,"history")).then(s=>Object.values(s.val()||{})); return Promise.resolve(null); },
+  clearHistory(){ if(this.mode==="firebase") return FB.remove(FB.ref(this.db,"history")); return Promise.resolve(); },
   clearClaims(code){
     if(this.mode==="firebase") return FB.remove(FB.ref(this.db,"tables/"+code+"/claims"));
     const o=this.lget(code); o.claims={}; this.lset(code,o,"claims");
@@ -329,6 +344,12 @@ const Snd={ctx:null,
     try{ navigator.vibrate && navigator.vibrate([120,60,120]); }catch(_){}
   }
 };
+
+/* ---------- player colours ---------- */
+const PALETTE=["#5B9BF0","#F08A5B","#B07CF0","#3FBFA8","#F06B8E","#A3C95B","#8E9BF5","#D7A27A"];
+const colorOf=(p,i)=> (p&&p.color) || PALETTE[((i==null?0:i)%PALETTE.length+PALETTE.length)%PALETTE.length];
+const initialsOf=name=>{ const w=String(name||"?").trim().split(/\s+/).filter(Boolean); return ((w.length>1?w[0][0]+w[w.length-1][0]:(w[0]||"?")[0])||"?").toUpperCase(); };
+const avatar=(p,i,size)=>`<span class="ava" style="background:${colorOf(p,i)};width:${size}px;height:${size}px;font-size:${Math.round(size*0.42)}px" aria-hidden="true">${esc(initialsOf(p.name))}</span>`;
 
 /* ---------- state ---------- */
 let S = freshState();
@@ -378,7 +399,8 @@ function toast(msg){
 function startGame(){
   const st=S.settings;
   const names=S.draftPlayers.map((n,i)=>n.trim()||("Player "+(i+1)));
-  S.players=names.map((name,i)=>({id:i,name,chips:st.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:false}));
+  S.players=names.map((name,i)=>({id:i,name,color:PALETTE[i%PALETTE.length],chips:st.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:false}));
+  S.gameId=Date.now().toString(36)+Math.random().toString(36).slice(2,6); S.histSaved=false; S.lastPayout=null;
   S.dealer=0; S.round=0; S.log=[]; undoStack=[];
   S.screen="game";
   if(!S.code){ S.code=genCode(); hostConnect(); }
@@ -493,15 +515,17 @@ function winByFold(i){
 
 function award(){
   snapshot();
+  const won={};
   S.result.pots.forEach((pt,k)=>{
     const ws=[...pt.winners].sort((a,b)=>((a-S.dealer-1+P().length*2)%P().length)-((b-S.dealer-1+P().length*2)%P().length));
     const share=Math.floor(pt.amount/ws.length); let rem=pt.amount-share*ws.length;
-    ws.forEach(i=>{ let g=share; if(rem>0){g++;rem--;} P()[i].chips+=g; });
+    ws.forEach(i=>{ let g=share; if(rem>0){g++;rem--;} P()[i].chips+=g; won[P()[i].id]=(won[P()[i].id]||0)+g; });
     const label=S.result.pots.length>1?(k===0?"Main pot":"Side pot "+k)+" ":"Pot ";
     addLog(label+fmt(pt.amount)+" → "+ws.map(i=>P()[i].name).join(" & ")+(ws.length>1?" (split)":"")+".");
   });
   P().forEach(p=>{ p.total=0; p.bet=0; if(p.chips<=0 && !p.waiting){ if(!p.out) addLog(p.name+" is out of points."); p.out=true; } });
   S.result=null;
+  S.lastPayout={k:Date.now(), r:S.round, list:Object.keys(won).map(id=>({id:+id, amount:won[id]}))};
   const alive=P().filter(p=>!p.out);
   if(alive.length<=1 && S.settings.rebuys && !isLastRound()){
     S.waitRebuy=true; S.turn=-1; S.prompt=null;
@@ -509,8 +533,8 @@ function award(){
     return;
   }
   if(alive.length<=1 || isLastRound()) Net.clearActions(S.code);
-  if(alive.length<=1){ S.screen="over"; addLog((alive[0]?alive[0].name:"Nobody")+" wins the game!"); return; }
-  if(isLastRound()){ S.screen="over"; addLog("All "+S.settings.rounds+" rounds played. Game over."); return; }
+  if(alive.length<=1){ S.screen="over"; addLog((alive[0]?alive[0].name:"Nobody")+" wins the game!"); saveGameRecord(); return; }
+  if(isLastRound()){ S.screen="over"; addLog("All "+S.settings.rounds+" rounds played. Game over."); saveGameRecord(); return; }
   S.dealer=nextIdx(S.dealer, p=>!p.out);
   startHand();
 }
@@ -569,8 +593,67 @@ function renderNow(){
   else if(S.screen==="game") app.innerHTML=renderGame();
   else app.innerHTML=renderOver();
   layer.innerHTML=renderLayer();
+  afterRenderTable();
 }
 function commit(){ save(); render(); if(ROLE==="table") publish(); }
+const REDUCED = (()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(_){ return false; } })();
+const HIST_KEY="poker-live-history";
+function localHist(){ try{ return JSON.parse(localStorage.getItem(HIST_KEY))||[]; }catch(_){ return []; } }
+function saveGameRecord(){
+  if(S.histSaved || !S.players || !S.players.length) return;
+  S.histSaved=true;
+  const useNet=P().some(p=>(p.rebuys|0)>0);
+  const rec={id:S.gameId||Date.now().toString(36), at:Date.now(), rounds:S.round, start:S.settings.start, rebuysUsed:useNet,
+    players:P().map(p=>({name:p.name, chips:p.chips, rebuys:p.rebuys|0, net:netOf(p)}))};
+  const score=p=>useNet?p.net:p.chips, top=Math.max(...rec.players.map(score));
+  rec.winners=rec.players.filter(p=>score(p)===top).map(p=>p.name);
+  try{ const l=localHist().filter(x=>x.id!==rec.id); l.push(rec); localStorage.setItem(HIST_KEY, JSON.stringify(l.slice(-100))); }catch(_){}
+  Net.saveHistory(rec.id, rec);
+}
+function openHistory(){
+  ui.sheet={type:"hist"}; ui.hist={loading:true}; render();
+  Net.loadHistory().then(list=>{ ui.hist={list: list||localHist(), online: !!list}; render(); })
+    .catch(()=>{ ui.hist={list:localHist(), online:false, err:true}; render(); });
+}
+function renderHist(){
+  const h=ui.hist||{loading:true};
+  if(h.loading) return `<h2>History and leaderboard</h2><span class="soft">Loading…</span><button class="btn-ghost btn-big" data-a="close">Close</button>`;
+  const games=(h.list||[]).slice().sort((a,b)=>b.at-a.at);
+  const agg={};
+  games.forEach(g=>g.players.forEach(p=>{ const k=p.name.trim().toLowerCase(); const a=agg[k]||(agg[k]={name:p.name.trim(),games:0,wins:0,net:0});
+    a.games++; a.net+=(p.net!=null?p.net:p.chips-g.start); if((g.winners||[]).includes(p.name)) a.wins++; }));
+  const board=Object.values(agg).sort((a,b)=>b.net-a.net||b.wins-a.wins);
+  const sign=n=>(n>0?"+":"")+fmt(n);
+  return `<h2>History and leaderboard</h2>
+    ${h.err?`<span class="err">Couldn't load the online history, so this shows games saved on this iPad.</span>`:""}
+    ${games.length?`<span class="eyebrow">Leaderboard · ${games.length} game${games.length>1?"s":""}</span>
+    <div><div class="lb h"><span>#</span><span>Player</span><span class="n">Games</span><span class="n">Wins</span><span class="n">Net</span></div>
+      ${board.map((a,i)=>`<div class="lb"><span class="muted">${i+1}</span><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.name)}</span><span class="n">${a.games}</span><span class="n">${a.wins}</span><span class="n ${a.net>0?"gold":""}" style="font-weight:700">${sign(a.net)}</span></div>`).join("")}</div>
+    <span class="small muted">Net is points finished with minus points bought in (starting points and any rebuys), added up over every game.</span>
+    <span class="eyebrow" style="margin-top:6px">Recent games</span>
+    <div class="col" style="gap:0">${games.slice(0,12).map(g=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line);font-size:14px">
+      <span class="muted">${new Date(g.at).toLocaleDateString(undefined,{month:"short",day:"numeric"})} · ${g.players.length} players · ${g.rounds} round${g.rounds===1?"":"s"}</span>
+      <span style="font-weight:700">${esc((g.winners||[]).join(" & "))}</span></div>`).join("")}</div>`
+    : `<span class="soft">No finished games yet. Games are saved here when they end.</span>`}
+    <div class="grid2">${games.length?`<button class="btn-ghost btn-big" data-a="askclearhist">Clear history</button>`:"<span></span>"}<button class="btn-gold btn-big" data-a="close">Done</button></div>`;
+}
+function seatXY(i,n){ const a=Math.PI/2+i*2*Math.PI/n; return {x:50+42*Math.cos(a), y:50+40*Math.sin(a)}; }
+function afterRenderTable(){
+  if(S.screen!=="game"){ ui.prevBets=null; ui.prevPot=null; return; }
+  const b={}; P().forEach(p=>b[p.id]=p.bet); ui.prevBets=b; ui.prevPot=pot();
+  const lp=S.lastPayout;
+  if(lp && lp.k!==ui.payoutDone){
+    ui.payoutDone=lp.k;
+    if(REDUCED || Date.now()-lp.k>6000) return;
+    const area=document.querySelector(".tablearea"); if(!area) return;
+    lp.list.forEach((w,j)=>{
+      const i=P().findIndex(p=>p.id===w.id); if(i<0) return;
+      const to=seatXY(i,P().length), el=document.createElement("div");
+      el.className="flychip"; el.textContent="+"+fmt(w.amount); el.style.left="50%"; el.style.top="50%"; area.appendChild(el);
+      try{ el.animate([{left:"50%",top:"50%",opacity:0,transform:"translate(-50%,-50%) scale(.6)"},{opacity:1,transform:"translate(-50%,-50%) scale(1.1)",offset:.2},{left:to.x+"%",top:to.y+"%",opacity:1,transform:"translate(-50%,-50%) scale(1)",offset:.8},{left:to.x+"%",top:to.y+"%",opacity:0,transform:"translate(-50%,-50%) scale(.9)"}],{duration:1500,delay:j*150,easing:"cubic-bezier(.2,.8,.2,1)",fill:"forwards"}).onfinish=()=>el.remove(); }catch(_){ el.remove(); }
+    });
+  }
+}
 function publish(){
   if(!Net.mode || !S.code) return;
   const pub={...S, log:(S.log||[]).slice(-12), draftPlayers:[], rev:Date.now()+Math.random()};
@@ -616,7 +699,8 @@ function renderSetup(){
       <button class="icon-btn" style="width:36px;height:40px;min-height:40px" data-a="pdel" data-i="${i}" aria-label="Remove ${esc(n)}">${ICON.x}</button>
     </div>`).join("");
   return `
-  <div class="col" style="gap:4px"><span class="eyebrow">New game</span><h1>Set up the table</h1></div>
+  <div class="row between" style="align-items:flex-end"><div class="col" style="gap:4px"><span class="eyebrow">New game</span><h1>Set up the table</h1></div>
+    <button class="btn-ghost" data-a="hist">History and leaderboard</button></div>
   <div class="card">
     <label for="st">Starting points (each player)</label>
     <input id="st" type="number" inputmode="numeric" min="${MIN_START}" data-in="start" value="${st.start}">
@@ -711,12 +795,13 @@ function renderGame(){
     const pickable=!!(pk && pk.elig.includes(i) && R.type!=="fold"), isWin=!!(pk && pk.winners.includes(i)), anyWin=R && R.pots.some(pt=>pt.winners.includes(i));
     const conn = p.out ? "" : `<span class="conn"><span class="dot ${on?"":(claimed?"off":"none")}"></span>${on?"Phone connected":(claimed?"Phone offline":"Not joined yet")}</span>`;
     if(R) return `<div class="lseat ${pickable?"pickable":""} ${isWin||(R.type==="fold"&&anyWin)?"winner":""} ${!pickable&&!anyWin?"dim":""}" data-seat="${i}" ${pickable?`data-a="seatwin" data-i="${i}" role="button" aria-pressed="${isWin}"`:""} style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">
-        ${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
+        ${avatar(p,i,34)}${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
         <div class="head" data-seat="${i}"><span class="pt">${fmt(p.chips)}</span><span class="nm">${esc(p.name)}</span>
         <span class="stt">${isWin||(R.type==="fold"&&anyWin)?"★ Winner":(pickable?"Tap if they won":(p.folded?"Folded":"&nbsp;"))}</span></div>
       </div>`;
+    const prevBet=(ui.prevBets||{})[p.id]||0, fly=ui.prevBets && p.bet>prevBet && !REDUCED;
     return `<div class="lseat ${turn?"turn":""} ${dim?"dim":""}" data-seat="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">
-        ${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
+        ${avatar(p,i,34)}${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
         <div class="head" data-seat="${i}" aria-label="${esc(p.name)}, ${fmt(p.chips)} points. Hold and drag to swap seats.">
           <span class="pt">${fmt(p.chips)}</span>
           <span class="nm" style="${p.folded?"text-decoration:line-through":""}">${esc(p.name)}</span>
@@ -726,7 +811,7 @@ function renderGame(){
         ${turn?`<button class="actfor" data-a="actfor">Act for ${esc(p.name)}</button>`:""}
         ${p.out&&S.settings.rebuys?`<button class="rebuy" data-a="rebuy" data-i="${i}">Rebuy ${fmt(S.settings.start)}</button>`:""}
         ${(p.rebuys|0)>0?`<span class="small muted">${p.rebuys} rebuy${p.rebuys>1?"s":""}</span>`:""}
-      </div>${p.bet>0&&S.stage<SHOW?`<div class="betchip" style="left:${(50+27*cx).toFixed(2)}%;top:${(50+24*cy).toFixed(2)}%" aria-label="${esc(p.name)} bet ${fmt(p.bet)}">${fmt(p.bet)}</div>`:""}`;
+      </div>${p.bet>0&&S.stage<SHOW?`<div class="betchip ${fly?"fly":""}" style="left:${(50+27*cx).toFixed(2)}%;top:${(50+24*cy).toFixed(2)}%;--sx:${x.toFixed(2)}%;--sy:${y.toFixed(2)}%;border-color:${colorOf(p,i)}" aria-label="${esc(p.name)} bet ${fmt(p.bet)}">${fmt(p.bet)}</div>`:""}`;
   }).join("");
   let center;
   if(S.waitRebuy){
@@ -769,7 +854,7 @@ function renderGame(){
       <span class="potmeta" style="margin-top:4px;opacity:.85">Players join by scanning the code at the top.</span>`;
   } else {
     const sub = S.turn>=0 ? `${esc(P()[S.turn].name)}'s turn${S.settings.timer?` · <span class="tmr" data-base="${S.turnAt||Date.now()}">${tmrText(S.turnAt||Date.now())}</span>`:""} · `+(toCallNow>0 ? `To call ${fmt(toCallNow)}` : (S.curBet>0?`Bet ${fmt(S.curBet)}`:"No bet yet")) : STAGES[S.stage];
-    center=`<span class="potlbl">Pot</span><span class="potnum">${fmt(pot())}</span>
+    center=`<span class="potlbl">Pot</span><span class="potnum ${ui.prevPot!=null&&pot()>ui.prevPot&&!REDUCED?"bump":""}">${fmt(pot())}</span>
       <span class="potsub">${sub}</span>
       <span class="potmeta">Dealer: ${esc(P()[S.dealer].name)} · Pot money ${fmt(S.settings.ante)}/round</span>`;
   }
@@ -850,7 +935,7 @@ function renderOver(){
   <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line);font-size:18px"><span><strong>${i+1}.</strong> ${esc(p.name)}${(p.rebuys|0)?` <span class="small muted">(${p.rebuys} rebuy${p.rebuys>1?"s":""})</span>`:""}</span>
     <span class="col" style="gap:0;align-items:flex-end"><strong class="${score(p)===top?"gold":""}">${fmt(p.chips)}</strong>${useNet?`<span class="small muted">${netOf(p)>=0?"+":""}${fmt(netOf(p))} net</span>`:""}</span></div>`).join("")}</div>
   ${useNet?`<span class="small muted">Ranked by net result: final points minus everything bought in.</span>`:""}
-  <button class="btn-ghost" data-a="sheet" data-s="log">View game log</button>
+  <div class="grid2"><button class="btn-ghost" data-a="hist">History and leaderboard</button><button class="btn-ghost" data-a="sheet" data-s="log">View game log</button></div>
   <button class="btn-gold btn-big" data-a="newgame">New game</button>`;
 }
 
@@ -862,6 +947,7 @@ function renderLayer(){
   if(s.type==="actfor") return wrap(renderActFor());
   if(s.type==="seats") return wrap(renderSeatsEdit());
   if(s.type==="opts") return wrap(renderOpts());
+  if(s.type==="hist") return wrap(renderHist());
   if(s.type==="menu") return wrap(renderMenu());
   if(s.type==="log") return wrap(renderLog());
   if(s.type==="ante") return wrap(renderAnteEdit());
@@ -999,6 +1085,7 @@ function renderAction(t){
 function renderMenu(){
   return `<h2>Menu</h2>
     <div class="col">
+      <button class="menu-item" data-a="hist">History and leaderboard</button>
       <button class="menu-item" data-a="sheet" data-s="log">Game log</button>
       <button class="menu-item" data-a="sheet" data-s="ante">Change pot money (now ${fmt(S.settings.ante)})</button>
       <button class="menu-item" data-a="sheet" data-s="rounds">Change number of rounds (now ${roundsSet()?fmt(S.settings.rounds):"no limit"})</button>
@@ -1103,6 +1190,13 @@ function phoneWatch(){
     if(ui.sheet && !myTurn()) ui.sheet=null;
     const mine=myTurn(); if(mine && !PH.wasMine && PH.sound) Snd.chime(); PH.wasMine=mine;
     const tk=S.round+"-"+S.turn+"-"+(S.turnAt||0); if(tk!==PH.turnKey){ PH.turnKey=tk; PH.turnLocal=Date.now(); }
+    const lp=S.lastPayout;
+    const firstState=!PH.seenState; PH.seenState=true;
+    if(lp && lp.k!==PH.payoutKey){
+      const first=firstState; PH.payoutKey=lp.k;
+      const w=!first && lp.list.find(x=>x.id===PH.pid);
+      if(w){ PH.won={amount:w.amount, until:Date.now()+5000}; if(PH.sound) Snd.chime(); setTimeout(render,5100); }
+    }
     render();
   }, c=>{ if(c!==NI.connected){ NI.connected=c; render(); } });
   Net.presence(PH.code, PH.cid, PH.pid);
@@ -1137,7 +1231,7 @@ function renderPhoneJoin(){
     const cid=NI.claims[p.id], taken=cid && cid!==PH.cid && on.includes(cid);
     const sel=PH.sel===p.id;
     return `<button class="pick2 ${sel?"sel":""}" data-a="psel" data-i="${p.id}" ${taken||p.out?"disabled":""}>
-      <span class="badge ${sel?"d":""}">${i+1}</span><span style="flex:1">${esc(p.name)}</span>
+      ${avatar(p,i,30)}<span style="flex:1">${esc(p.name)}</span>
       <span class="small ${sel?"gold":"muted"}">${p.out?"Out":(taken?"Taken":(sel?"That's me":""))}</span></button>`;
   }).join("");
   const sp=PH.sel!=null?P().find(p=>p.id===PH.sel):null;
@@ -1183,7 +1277,8 @@ function renderPhoneCtl(me){
   }
   return `${phTop(S.prompt?"Deal":STAGES[S.stage])}
     ${banner}
-    <div class="pme"><span class="eyebrow">Your points</span><span class="big ${mine?"gold":""}">${fmt(me.chips)}</span><span style="font-size:20px;font-weight:700">${esc(me.name)}</span>${status?`<span class="small muted" style="margin-top:4px">${status}</span>`:""}</div>
+    ${PH.won && Date.now()<PH.won.until ? `<div class="banner win">You won ${fmt(PH.won.amount)}!</div>`:""}
+    <div class="pme"><span class="eyebrow">Your points</span><span class="big ${mine?"gold":""}">${fmt(me.chips)}</span><span class="row" style="justify-content:center;gap:8px">${avatar(me,P().indexOf(me),28)}<span style="font-size:20px;font-weight:700">${esc(me.name)}</span></span>${status?`<span class="small muted" style="margin-top:4px">${status}</span>`:""}</div>
     <div class="pstats"><div><span class="k">Pot</span><span class="v gold">${fmt(pot())}</span></div>
       <div><span class="k">${mine?"To call":"Current bet"}</span><span class="v">${fmt(mine?toCall:S.curBet)}</span></div>
       <div><span class="k">Your bet</span><span class="v">${fmt(me.bet)}</span></div></div>
@@ -1236,6 +1331,9 @@ document.addEventListener("click", e=>{
       commit(); break;
     }
     case "rebuy": rebuy(i); commit(); break;
+    case "hist": openHistory(); break;
+    case "askclearhist": ui.sheet={type:"confirm", title:"Clear all history?", body:"This deletes every saved game and resets the leaderboard on all devices. It can't be undone.", go:"clearhist", goLabel:"Clear history"}; render(); break;
+    case "clearhist": try{ localStorage.removeItem(HIST_KEY); }catch(_){} Net.clearHistory().catch(()=>{}); ui.sheet=null; toast("History cleared"); render(); break;
     case "potk": ui.potK=+el.dataset.k; render(); break;
     case "askclose": ui.sheet={type:"confirm", title:"Close this table?", body:"This deletes the table's online data and signs every phone out. The game on this iPad is kept, and the next game gets a new table code.", go:"closetable", goLabel:"Close table"}; render(); break;
     case "closetable": { const c=S.code; Net.off(); Net.removeTable(c); S.code=null; NI={claims:{},presence:{},connected:true}; qrCache={code:null,svg:""};
@@ -1302,7 +1400,7 @@ document.addEventListener("click", e=>{
     case "saveplayer": {
       const n=(document.getElementById("newName").value||"").trim()||("Player "+(P().length+1));
       snapshot();
-      P().push({id:Date.now(),name:n,chips:S.settings.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:true});
+      P().push({id:Date.now(),name:n,color:PALETTE[P().length%PALETTE.length],chips:S.settings.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:true});
       addLog(n+" joined with "+fmt(S.settings.start)+" points (plays from next round).");
       ui.sheet=null; toast(n+" joins next round"); commit(); break;
     }
@@ -1310,7 +1408,7 @@ document.addEventListener("click", e=>{
     case "endgame": {
       snapshot();
       P().forEach(p=>{ p.chips+=p.total; p.total=0; p.bet=0; });
-      S.prompt=null; S.result=null; S.turn=-1; S.screen="over"; addLog("Game ended early."); ui.sheet=null; Net.clearActions(S.code); commit(); break;
+      S.prompt=null; S.result=null; S.turn=-1; S.screen="over"; addLog("Game ended early."); ui.sheet=null; Net.clearActions(S.code); saveGameRecord(); commit(); break;
     }
     case "asknew": ui.sheet={type:"confirm", title:"Start a new game?", body:"The current game will be cleared. This can't be undone.", go:"newgame", goLabel:"New game"}; render(); break;
     case "newgame": {
