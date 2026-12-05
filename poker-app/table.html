@@ -119,7 +119,15 @@
   .potbox .row button{min-height:48px;padding:0 20px}
   @media (prefers-reduced-motion:reduce){.pseat{transition:none}}
   a.menu-item{color:var(--text);text-decoration:none;display:flex;align-items:center;padding:0 14px;border-radius:12px;font-weight:700;min-height:52px}
-  a.switch{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);color:var(--text);text-decoration:none;font-weight:700;font-size:15px}
+  a.switch,label.switch{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);color:var(--text);text-decoration:none;font-weight:700;font-size:15px}
+  .regs{display:flex;flex-wrap:wrap;gap:6px}
+  .reg{display:inline-flex;align-items:center;background:var(--card2);border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+  .reg button{background:transparent;color:var(--text);min-height:38px;font-size:14px;font-weight:700;padding:0 6px 0 12px;border-radius:0}
+  .reg .regx{color:var(--muted);padding:0 12px 0 6px;font-size:18px;font-weight:600}
+  .reg.in{opacity:.55}
+  .updbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;background:var(--gold);color:var(--gold-ink);border-radius:14px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:12px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:92vw}
+  .updbar button{background:var(--gold-ink);color:var(--gold);min-height:40px;border-radius:10px;padding:0 14px;flex:none}
+  label.restore{cursor:pointer}
 </style>
 </head>
 <body>
@@ -193,6 +201,7 @@ function toast(msg){
 function startGame(){
   const st=S.settings;
   const names=S.draftPlayers.map((n,i)=>n.trim()||("Player "+(i+1)));
+  rememberPlayers(names.map(n=>({name:n})));
   S.players=names.map((name,i)=>({id:i,name,chips:st.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:false}));
   S.dealer=0; S.round=0; S.log=[]; undoStack=[];
   S.screen="game";
@@ -365,7 +374,7 @@ function renderSetup(){
       <button class="icon-btn" style="width:36px;height:40px;min-height:40px" data-a="pdel" data-i="${i}" aria-label="Remove ${esc(n)}">${ICON.x}</button>
     </div>`).join("");
   return `
-  <div class="row between" style="align-items:flex-end"><div class="col" style="gap:4px"><span class="eyebrow">New game</span><h1>Set up the table</h1></div><a class="switch" href="./?pick">Switch mode</a></div>
+  <div class="row between" style="align-items:flex-end"><div class="col" style="gap:4px"><span class="eyebrow">New game</span><h1>Set up the table</h1></div><div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end"><label class="switch restore">Restore a backup<input type="file" accept=".json,application/json" data-restore hidden></label><a class="switch" href="./?pick">Switch mode</a></div></div>
   <div class="card">
     <label for="st">Starting points (each player)</label>
     <input id="st" type="number" inputmode="numeric" min="${MIN_START}" data-in="start" value="${st.start}">
@@ -391,6 +400,7 @@ function renderSetup(){
   <div class="card">
     <div class="row between"><label>Players · ${S.draftPlayers.length}</label>
       <button class="btn-outline-gold" style="border-radius:999px;min-height:38px" data-a="padd">+ Add player</button></div>
+    ${regularsHTML()}
     <div class="col" style="gap:6px">${rows}</div>
     <span class="small muted">Seat order is the turn order (clockwise). The first player deals first.</span>
   </div>
@@ -662,6 +672,7 @@ function renderAction(t){
 function renderMenu(){
   return `<h2>Menu</h2>
     <div class="col">
+      <button class="menu-item" data-a="backup">Back up this game (save a file)</button>
       <button class="menu-item" data-a="sheet" data-s="log">Game log</button>
       <button class="menu-item" data-a="sheet" data-s="ante">Change pot money (now ${fmt(S.settings.ante)})</button>
       <button class="menu-item" data-a="sheet" data-s="rounds">Change number of rounds (now ${roundsSet()?fmt(S.settings.rounds):"no limit"})</button>
@@ -714,12 +725,85 @@ function renderConfirm(s){
     <div class="grid2"><button class="btn-ghost btn-big" data-a="close">Cancel</button><button class="btn-gold btn-big" data-a="${s.go}">${s.goLabel}</button></div>`;
 }
 
+const APP_MODE="table";
+
+/* ---------- saved regulars (shared by all modes on this device) ---------- */
+const REG_KEY="poker-regulars";
+function regulars(){ try{ return JSON.parse(localStorage.getItem(REG_KEY))||[]; }catch(_){ return []; } }
+function saveRegulars(l){ try{ localStorage.setItem(REG_KEY, JSON.stringify(l.slice(0,40))); }catch(_){} }
+function rememberPlayers(ps){
+  const l=regulars();
+  ps.slice().reverse().forEach(p=>{ const n=String(p.name||"").trim(); if(!n || /^Player \d+$/.test(n)) return;
+    const i=l.findIndex(r=>r.name.toLowerCase()===n.toLowerCase()); const old=i>=0?l.splice(i,1)[0]:{};
+    l.unshift({name:n, color:p.color||old.color||null}); });
+  saveRegulars(l);
+}
+function regularsHTML(){
+  const l=regulars(); if(!l.length) return "";
+  const has=n=>S.draftPlayers.some(d=>String(d).trim().toLowerCase()===n.toLowerCase());
+  return `<div class="col" style="gap:6px"><span class="small muted" style="font-weight:600">Your regulars: tap to add</span>
+    <div class="regs">${l.map((r,k)=>`<span class="reg ${has(r.name)?"in":""}"><button data-a="regadd" data-k="${k}" ${has(r.name)?"disabled":""}>${has(r.name)?"Added: ":"+ "}${esc(r.name)}</button><button class="regx" data-a="regdel" data-k="${k}" aria-label="Forget ${esc(r.name)}">×</button></span>`).join("")}</div></div>`;
+}
+function regAdd(k){
+  const r=regulars()[k]; if(!r) return;
+  if(S.draftPlayers.some(d=>String(d).trim().toLowerCase()===r.name.toLowerCase())) return;
+  const ph=S.draftPlayers.findIndex(d=>/^Player \d+$/.test(String(d).trim()) || !String(d).trim());
+  if(ph>=0) S.draftPlayers[ph]=r.name; else S.draftPlayers.push(r.name);
+}
+function regDel(k){ const l=regulars(); l.splice(k,1); saveRegulars(l); }
+
+/* ---------- back up and restore ---------- */
+const MODE_NAMES={phone:"One phone", table:"iPad table", live:"iPad + phones"};
+function backupGame(){
+  const stamp=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16).replace(/[:T]/g,"-");
+  const name="poker-"+APP_MODE+"-"+stamp+".json";
+  const text=JSON.stringify({app:"poker-tracker", mode:APP_MODE, savedAt:Date.now(), S});
+  try{
+    const file=new File([text], name, {type:"application/json"});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ navigator.share({files:[file], title:"Poker game backup"}).then(()=>toast("Backup saved")).catch(()=>{}); return; }
+  }catch(_){}
+  try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download=name; document.body.appendChild(a); a.click();
+    setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); toast("Backup saved: "+name); }catch(_){ toast("This browser couldn't save the file."); }
+}
+function restoreFrom(file){
+  if(!file) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    let d=null; try{ d=JSON.parse(rd.result); }catch(_){}
+    if(!d || d.app!=="poker-tracker" || !d.S){ toast("That file isn't a Poker Tracker backup."); return; }
+    if(d.mode!==APP_MODE){ toast("That backup is from "+(MODE_NAMES[d.mode]||"another")+" mode. Switch to that mode to restore it."); return; }
+    afterRestore(d.S);
+  };
+  rd.readAsText(file);
+}
+
+/* ---------- new version check ---------- */
+const APP_V="2026-12-05.5";
+function checkUpdate(){
+  if(!location.protocol.startsWith("http")) return;
+  fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
+}
+function showUpdate(){
+  if(document.querySelector(".updbar")) return;
+  const b=document.createElement("div"); b.className="updbar"; b.setAttribute("role","status");
+  b.innerHTML='<span>A new version of Poker Tracker is ready.</span><button type="button">Update</button>';
+  b.querySelector("button").addEventListener("click",()=>{ try{ save(); }catch(_){} location.reload(); });
+  document.body.appendChild(b);
+}
+setTimeout(checkUpdate,4000); setInterval(checkUpdate,15*60*1000);
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") checkUpdate(); });
+document.addEventListener("change", e=>{ if(e.target && e.target.hasAttribute && e.target.hasAttribute("data-restore")){ restoreFrom(e.target.files[0]); e.target.value=""; } });
+
+function afterRestore(ns){ S=ns; undoStack=[]; ui.sheet=null; if(S.log) S.log.push({r:S.round, t:"Game restored from a backup."}); commit(); toast("Game restored"); }
 /* ---------- events ---------- */
 document.addEventListener("click", e=>{
   const el=e.target.closest("[data-a]"); if(!el) return;
   const a=el.dataset.a, i=+el.dataset.i;
   if(a==="closebg"){ if(e.target===el){ ui.sheet=null; ui.formError=""; render(); } return; }
   switch(a){
+    case "backup": ui.sheet=null; render(); backupGame(); break;
+    case "regadd": regAdd(+el.dataset.k); commit(); break;
+    case "regdel": regDel(+el.dataset.k); render(); break;
     case "padd": S.draftPlayers.push("Player "+(S.draftPlayers.length+1)); commit(); break;
     case "pdel": if(S.draftPlayers.length<=2){ ui.setupError="You need at least 2 players."; render(); break; } S.draftPlayers.splice(i,1); ui.setupError=""; commit(); break;
     case "pup": { const d=S.draftPlayers; [d[i-1],d[i]]=[d[i],d[i-1]]; commit(); break; }

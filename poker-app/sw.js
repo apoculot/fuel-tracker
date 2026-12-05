@@ -1,5 +1,5 @@
 // Poker Tracker: keeps the app working offline. Pages load fresh when online, from the saved copy when not.
-const CACHE = "poker-app-v1";
+const CACHE = "poker-app-v2";
 const FILES = ["./", "./index.html", "./phone.html", "./table.html", "./live.html", "./manifest.webmanifest",
                "./icon-180.png", "./icon-192.png", "./icon-512.png", "./favicon-32.png", "./icon.svg", "./qrcode.js", "./firebase-lite.js"];
 self.addEventListener("install", e => {
@@ -13,6 +13,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;   // leave Firebase and other sites alone
+  if (url.pathname.endsWith("version.json")) return;                    // always ask the server which version is current
   const isPage = req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/");
   if (isPage) {
     e.respondWith(fetch(req).then(res => {
