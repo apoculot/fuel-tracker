@@ -89,6 +89,19 @@
       <p>The iPad shows the table. Each player plays privately from their own phone.</p>
       <div class="tags"><span class="tag net">Needs internet</span><span class="tag on" hidden data-progress>Game in progress</span></div>
     </a>
+
+    <a class="mode" href="live.html?practice" data-mode="practice">
+      <svg viewBox="0 0 300 110" aria-hidden="true">
+        <rect x="118" y="14" width="64" height="84" rx="10" fill="#0E2219" stroke="#E3B54F" stroke-width="3"/>
+        <rect x="128" y="30" width="20" height="28" rx="3" fill="#FBF8F1"/><rect x="152" y="30" width="20" height="28" rx="3" fill="#FBF8F1"/>
+        <rect x="136" y="72" width="28" height="10" rx="3" fill="#E3B54F"/>
+        <rect x="40" y="36" width="44" height="40" rx="10" fill="#0E2219" stroke="#9FB8AA" stroke-width="2.5"/><circle cx="54" cy="54" r="4" fill="#E3B54F"/><circle cx="70" cy="54" r="4" fill="#E3B54F"/><path d="M52 66 h20" stroke="#9FB8AA" stroke-width="2.5"/><path d="M62 36 v-8" stroke="#9FB8AA" stroke-width="2.5"/><circle cx="62" cy="26" r="3" fill="#9FB8AA"/>
+        <rect x="216" y="36" width="44" height="40" rx="10" fill="#0E2219" stroke="#9FB8AA" stroke-width="2.5"/><circle cx="230" cy="54" r="4" fill="#E3B54F"/><circle cx="246" cy="54" r="4" fill="#E3B54F"/><path d="M228 66 h20" stroke="#9FB8AA" stroke-width="2.5"/><path d="M238 36 v-8" stroke="#9FB8AA" stroke-width="2.5"/><circle cx="238" cy="26" r="3" fill="#9FB8AA"/>
+      </svg>
+      <h2>Practice against the computer</h2>
+      <p>Just you on any device. Learn Hold'em, Lucky 9, Pusoy Dos, Tong-its or Pusoy against computer players.</p>
+      <div class="tags"><span class="tag">Works offline</span><span class="tag on" hidden data-progress>Game in progress</span></div>
+    </a>
   </div>
 
   <div class="join">
@@ -100,12 +113,12 @@
 </main>
 <script>
 {
-  const KEYS={phone:"poker-points-tracker-v2", table:"poker-table-v1", live:"poker-live-v1"};
+  const KEYS={phone:"poker-points-tracker-v2", table:"poker-table-v1", live:"poker-live-v1", practice:"poker-practice-v1"};
   const inProgress=m=>{ try{ const o=JSON.parse(localStorage.getItem(KEYS[m])); return !!(o && o.S && o.S.screen==="game"); }catch(_){ return false; } };
   let last=null; try{ last=localStorage.getItem("poker-app-last"); }catch(_){}
   const pick=new URLSearchParams(location.search).has("pick");
   // Opening the app goes straight back to a game in progress, unless "Switch mode" was tapped.
-  if(!pick && last && KEYS[last] && inProgress(last)) location.replace(last+".html");
+  if(!pick && last && KEYS[last] && last!=="practice" && inProgress(last)) location.replace(last+".html");
   document.querySelectorAll(".mode").forEach(a=>{
     const m=a.dataset.mode;
     if(inProgress(m)) a.querySelector("[data-progress]").hidden=false;

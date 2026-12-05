@@ -216,6 +216,17 @@
   .cpgrid{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:6px 0} .cpcol{display:flex;flex-direction:column;gap:4px;align-items:center;background:rgba(0,0,0,.18);border-radius:12px;padding:8px 10px;border:2px solid transparent}
   .cpcol.top{border-color:var(--gold)} .cpcol b{font-size:15px} .cpr{display:flex;flex-direction:column;align-items:center;gap:1px} .cpr .small{font-size:11px;color:#CFE3D6}
   .hand.ov .pc+.pc{margin-left:-18px}
+  #app.practice .joinbox{display:none}
+  #ppanel [data-a=pundo],#ppanel [data-a=pseatopen],#ppanel [data-a=pleave],#ppanel [data-a=preacts]{display:none}
+  .pstrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px}
+  .pso{display:flex;flex-direction:column;align-items:center;gap:1px;background:var(--card);border:2px solid transparent;border-radius:12px;padding:6px 4px;text-align:center;min-width:0}
+  .pso b{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .pso .pts{color:var(--gold);font-weight:800;font-size:16px}
+  .pso.on{border-color:var(--gold)} .pso.won{border-color:var(--gold);background:#2A3E22} .pso.dim{opacity:.55}
+  .pgrid{display:grid;grid-template-columns:1fr 390px;gap:18px;align-items:start;width:100%} .ptable{min-width:0}
+  .pside{display:flex;flex-direction:column;gap:12px;width:100%;max-width:440px;margin:0 auto}
+  .pwide .pside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-right:4px}
+  .pbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border-radius:14px;padding:8px 10px}
+  .pbar .btn-gold,.pbar .btn-ghost{min-height:40px;padding:0 14px;border-radius:10px}
   .pc.flipin{animation:flipIn .55s cubic-bezier(.2,.8,.2,1) both}
   @keyframes flipIn{0%{transform:rotateY(90deg) scale(.8);opacity:.3}100%{transform:none;opacity:1}}
   .hand{display:flex;gap:5px;justify-content:center}
@@ -350,7 +361,7 @@ function SHW(){ return STG().length-1; }
 const DEAL_TEXT = [
   ["Deal the cards","Deal each player their cards, face down."]
 ];
-const MIN_START = 200, MIN_ANTE = 10, SAVE_KEY = "poker-live-v1"+(new URLSearchParams(location.search).get("dev")||"");
+const MIN_START = 200, MIN_ANTE = 10, SAVE_KEY = (new URLSearchParams(location.search).has("practice")?"poker-practice-v1":"poker-live-v1")+(new URLSearchParams(location.search).get("dev")||"");
 
 /* ---------- online setup ---------- */
 // Paste the Firebase web app config here (Project settings > Your apps > Web app).
@@ -364,7 +375,7 @@ const FIREBASE_CONFIG = {
   appId: "1:965297093447:web:b3b3b2c17e5c140d766a62"
 };
 const QS = new URLSearchParams(location.search);
-const ROLE = QS.has("tv") ? "tv" : (QS.has("join") ? "phone" : "table");
+const ROLE = QS.has("practice") ? "practice" : QS.has("tv") ? "tv" : (QS.has("join") ? "phone" : "table");
 const TVC = ROLE==="tv" ? cleanCodeEarly(QS.get("tv")) : "";
 function cleanCodeEarly(c){ return String(c||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6); }
 if(ROLE==="table"){ try{ localStorage.setItem("poker-app-last","live"); }catch(_){} }
@@ -377,6 +388,7 @@ const Net = {
   mode:null, db:null, subs:[], bc:null, hb:null,
   init(){
     try{
+      if(QS.has("practice")){ this.mode=null; return; }
       if(QS.has("local")){ this.mode="local"; }
       else if(FIREBASE_CONFIG && window.FB){ this.mode="firebase"; const app=FB.initializeApp(FIREBASE_CONFIG); this.db=FB.getDatabase(app); }
     }catch(e){ this.mode=null; console.error(e); }
@@ -615,7 +627,7 @@ function freshState(){
 }
 
 /* ---------- storage (wrapped: may be unavailable) ---------- */
-function save(){ if(ROLE!=="table") return; try{ localStorage.setItem(SAVE_KEY, JSON.stringify({S, undoStack:undoStack.slice(-30)})); }catch(e){} }
+function save(){ if(ROLE!=="table" && ROLE!=="practice") return; try{ localStorage.setItem(SAVE_KEY, JSON.stringify({S, undoStack:undoStack.slice(-30)})); }catch(e){} }
 function load(){
   try{ const raw = localStorage.getItem(SAVE_KEY); if(!raw) return null; return JSON.parse(raw); }catch(e){ return null; }
 }
@@ -653,7 +665,7 @@ function startGame(){
   S.players=names.map((name,i)=>({id:i,name,color:pickColor(name,i),chips:st.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:false}));
   S.gameId=Date.now().toString(36)+Math.random().toString(36).slice(2,6); S.tb={}; S.histSaved=false; S.lastPayout=null; S.stats={}; S.left=[]; S.brk=null;
   S.dealer=0; S.round=0; S.log=[]; undoStack=[];
-  S.screen="game"; rememberPlayers(S.players);
+  S.screen="game"; if(ROLE!=="practice") rememberPlayers(S.players);
   if(!S.code){ S.code=genCode(); hostConnect(); }
   if(Net.mode){ Net.clearClaims(S.code); Net.clearActions(S.code); }
   addLog("Game started: "+names.length+" players, "+fmt(st.start)+" points each.");
@@ -1016,6 +1028,87 @@ function cpReveal(){
   S.lastAction={k:Date.now(), id:null, t:"win", text:"Rows revealed"};
   S.result={type:"cpoker", pays, pairs, net, foul, pots:[], top:best>0?act.filter(q=>net[q.id]===best).map(q=>q.id):[]};
 }
+/* ---- practice against the computer ---- */
+const PR_GAMES=[["holdem","Texas Hold'em"],["lucky9","Lucky 9"],["pusoy","Pusoy Dos"],["tongits","Tong-its"],["cpoker","Pusoy (13 cards)"]];
+const PR_NAMES=["Maria","Jun","Lito"];   // computer players
+function botMove(p){
+  const m=CARDMODE(), h=S.hands[p.id]||[];
+  if(m==="pusoy"){ const hi=pzHint(h); if(hi.cards.length && !pzAct("play",hi.cards)) return; if(S.pz.last) pzAct("pass"); else pzAct("play",[S.pz.first?S.pz.low:h.slice().sort((a,b)=>pzVal(a)-pzVal(b))[0]]); return; }
+  if(m==="tongits"){ const z=S.tg;
+    if(z.phase==="draw"){ if(tgCanCall(p.id) && tgPoints(h)<=8 && !tgAct("call")) return;
+      const hi=tgHint(h,p.id); if(hi.kind==="take" && !tgAct("take",{cards:hi.cards})) return; tgAct("draw"); return; }
+    const hi=tgHint(h,p.id);
+    if(hi.kind==="meld" && h.length>hi.cards.length+0 && !tgAct("meld",{cards:hi.cards})) return;
+    if(hi.kind==="sap" && !tgAct("sap",{cards:hi.cards, m:hi.m})) return;
+    const c=hi.kind==="disc"?hi.cards[0]:h.slice().sort((a,b)=>tgPts(b)-tgPts(a))[0]; tgAct("disc",{cards:[c]}); return; }
+  if(isDrawing()){ const t=l9Score(h)[2]; l9act(t<=4||(t===5&&Math.random()<.5)?"draw":"stay"); return; }
+  const toCall=Math.max(0,S.curBet-p.bet), opp=P().filter(q=>q!==p&&!q.folded&&!q.out&&!q.waiting).length;
+  const eq=estimateWin(h,Math.max(1,opp)), minT=minRaiseTarget(p), maxT=p.bet+p.chips, canRaise=maxT>=minT&&maxT>S.curBet;
+  const raise=()=>{ if(maxT<=minT) act("allin"); else act("raise",minT); };
+  if(toCall<=0){ if(canRaise && eq>=62 && Math.random()<.7) raise(); else act("check"); return; }
+  const odds=100*toCall/(pot()+toCall);
+  if(canRaise && eq>=78 && Math.random()<.5) raise();
+  else if(eq>=odds+5 || (toCall<=S.settings.minRaise && eq>=30)) act(toCall>=p.chips?"allin":"call");
+  else act("fold");
+}
+function practiceTick(){
+  if(ROLE!=="practice" || S.screen!=="game" || S.brk || ui.botT || S.result) return;
+  const later=(ms,fn)=>{ ui.botT=setTimeout(()=>{ ui.botT=null; if(S.screen==="game" && !S.result){ try{ fn(); }catch(e){ console.error(e); } } practiceTick(); }, ms); };
+  if(S.prompt){ later(900,()=>{ if(S.prompt){ snapshot(); beginBetting(); commit(); } }); return; }
+  if(CARDMODE()==="cpoker"){ if(S.cp && !S.cp.sets && cpActive().some(q=>q.id!==0 && !S.cp.ready[q.id]))
+      later(1400,()=>{ cpActive().filter(q=>q.id!==0 && !S.cp.ready[q.id]).forEach(q=>{ const set=cpAuto(S.hands[q.id]); if(set) cpSet(q.id,set); }); commit(); }); return; }
+  if(CARDMODE()==="tongits" && S.tg && S.tg.fight){ const f=S.tg.fight, q=P().find(x=>x.id!==0 && x.id!==f.caller && S.hands[x.id] && !f.resp[x.id]);
+    if(q) later(1100,()=>{ if(S.tg.fight && !S.tg.fight.resp[q.id]){ tgResp(q.id, tgPoints(S.hands[q.id])<=12?"challenge":"fold"); commit(); } }); return; }
+  if(S.turn<0) return; const p=P()[S.turn]; if(!p || p.id===0) return;
+  later(800+Math.random()*600,()=>{ const q=P()[S.turn]; if(!q || q.id!==p.id || S.prompt || S.turn<0) return; botMove(q); commit(); });
+}
+function renderPracticeSetup(){
+  const st=S.settings, g=st.cards&&PR_GAMES.some(x=>x[0]===st.cards)?st.cards:"holdem", n=g==="tongits"?2:(st.bots||2);
+  return `<div class="col" style="gap:4px"><span class="eyebrow">Poker Tracker</span><h1>Practice against the computer</h1>
+    <span class="soft">Just you on this device. The computer plays the other seats. Nothing is sent online.</span></div>
+    <div class="card"><label>Game</label>
+      <div class="seg" role="radiogroup" aria-label="Game">${PR_GAMES.map(([v,l])=>`<button role="radio" aria-checked="${g===v}" class="${g===v?"on":""}" data-a="prgame" data-v="${v}"><b>${l}</b></button>`).join("")}</div></div>
+    <div class="card"><label>Computer players</label>
+      ${g==="tongits"?`<span class="soft">Tong-its is always you and 2 computer players.</span>`:`<div class="seg" role="radiogroup" aria-label="Computer players">${[1,2,3].map(k=>`<button role="radio" aria-checked="${n===k}" class="${n===k?"on":""}" data-a="prbots" data-v="${k}"><b>${k}</b></button>`).join("")}</div>`}
+      <div class="grid2"><div class="col" style="gap:6px"><label for="pst">Starting points</label><input id="pst" type="number" inputmode="numeric" data-in="start" value="${st.start}"></div>
+      <div class="col" style="gap:6px"><label for="pan">${g==="cpoker"?"Points per row":"Pot money"}</label><input id="pan" type="number" inputmode="numeric" data-in="ante" value="${st.ante}"></div></div>
+      <div class="col" style="gap:6px"><label for="prr">Rounds (0 = no limit)</label><input id="prr" type="number" inputmode="numeric" data-in="rounds" value="${st.rounds}"></div>
+    </div>
+    ${ui.setupError?`<div class="err" role="alert">${esc(ui.setupError)}</div>`:""}
+    <button class="btn-gold btn-big" data-a="prstart">Start practice</button>
+    <a class="switch" href="./index.html?pick">Switch mode</a>`;
+}
+function practiceStart(){
+  const st=S.settings, g=st.cards&&PR_GAMES.some(x=>x[0]===st.cards)?st.cards:"holdem", n=g==="tongits"?2:(st.bots||2);
+  if(!(st.start>=MIN_START)){ ui.setupError="Starting points must be at least "+MIN_START+"."; render(); return; }
+  if(!(st.ante>=MIN_ANTE) || st.ante>=st.start){ ui.setupError="Pot money must be at least "+MIN_ANTE+" and less than the starting points."; render(); return; }
+  ui.setupError=""; Object.assign(st,{cards:g, blinds:false, rebuys:false, timer:0, learn:false, hints:true, tgpay:st.tgpay||"pot", minRaise:st.minRaise||st.ante});
+  S.draftPlayers=["You", ...PR_NAMES.slice(0,n)];
+  S.code=""; startGame(); PH.replay=false; PH.cp=null; commit();
+}
+function practiceBar(){
+  const g=(PR_GAMES.find(x=>x[0]===CARDMODE())||[,""])[1];
+  return `<div class="pbar"><span class="eyebrow">Practice · ${esc(g)}</span><div class="row" style="gap:8px">
+    ${S.screen==="game"&&S.result?`<button class="btn-gold" data-a="award">Next round</button>`:""}
+    ${S.screen==="over"?`<button class="btn-gold" data-a="prstart">Play again</button>`:""}
+    ${S.screen==="game"?`<button class="btn-ghost" data-a="undo" ${undoStack.length?"":"disabled"}>Undo</button>`:""}
+    <button class="btn-ghost" data-a="pquit">${S.screen==="over"?"Change game":"Quit"}</button></div></div>`;
+}
+function practiceStrip(){
+  return `<div class="pstrip" aria-label="Computer players">${P().filter(p=>p.id!==0).map(p=>{ const i=P().indexOf(p), turn=S.turn===i&&!S.prompt&&!S.result, st=statusOf(p,i), n=handLen(p.id);
+    const won=S.result&&((S.result.pots||[]).some(pt=>pt.winners.includes(i))||(S.result.top||[]).includes(p.id)||(S.result.pays||[]).some(x=>x.to===p.id));
+    return `<div class="pso ${turn?"on":""} ${won?"won":""} ${p.folded||p.out?"dim":""}"><b>${esc(p.name)}</b><span class="pts">${fmt(p.chips)}</span>
+      <span class="small">${p.out?"Out":p.folded?"Folded":p.bet?"Bet "+fmt(p.bet):(st||"&nbsp;")}</span>${n&&!p.folded&&!p.out?`<span class="small muted">${n} card${n>1?"s":""}</span>`:""}</div>`; }).join("")}</div>`;
+}
+function renderPracticePanel(){
+  const me=P().find(p=>p.id===0); if(!me) return "";
+  if(S.screen==="over") return renderPhoneOver(me);
+  if(PH.replay) return `${phTop("Last hand")}${replayHTML()}`;
+  if(CARDMODE()==="pusoy") return renderPhonePusoy(me);
+  if(CARDMODE()==="tongits") return renderPhoneTongits(me);
+  if(CARDMODE()==="cpoker") return renderPhoneCP(me);
+  return renderPhoneCards(me);
+}
 /* ---- auto-move when the turn timer runs out (host only) ---- */
 function autoMove(){
   const p=P()[S.turn]; if(!p) return;
@@ -1056,17 +1149,17 @@ function pzHint(hand){
 function tgHint(hand, me){
   const z=S.tg||{melds:[],disc:[]}, top=z.disc[z.disc.length-1];
   if(z.phase==="draw"){
-    if(top){ const c=combosOf(hand,2).find(c=>tgIsMeld([...c,top])); if(c) return {cards:c, text:"Take the "+cardShort(top)+": it makes a meld with the picked cards."}; }
+    if(top){ const c=combosOf(hand,2).find(c=>tgIsMeld([...c,top])); if(c) return {kind:"take", cards:c, text:"Take the "+cardShort(top)+": it makes a meld with the picked cards."}; }
     const pts=tgPoints(hand);
-    if(tgCanCall(me) && pts<=10) return {cards:[], text:"You have only "+pts+" points. Calling a draw could win."};
-    return {cards:[], text:"Draw from the stock."};
+    if(tgCanCall(me) && pts<=10) return {kind:"call", cards:[], text:"You have only "+pts+" points. Calling a draw could win."};
+    return {kind:"draw", cards:[], text:"Draw from the stock."};
   }
-  for(const k of [4,3]){ const c=combosOf(hand,k).find(tgIsMeld); if(c) return {cards:c, text:"Lay this meld down."}; }
-  for(let i=0;i<z.melds.length;i++){ const c=hand.find(x=>tgIsMeld([...z.melds[i].cards,x])); if(c) return {cards:[c], text:"Add the "+cardShort(c)+" to a meld on the table (it lights up)."}; }
+  for(const k of [4,3]){ const c=combosOf(hand,k).find(tgIsMeld); if(c && (hand.length>k || true)) return {kind:"meld", cards:c, text:"Lay this meld down."}; }
+  for(let i=0;i<z.melds.length;i++){ const c=hand.find(x=>tgIsMeld([...z.melds[i].cards,x])); if(c) return {kind:"sap", m:i, cards:[c], text:"Add the "+cardShort(c)+" to a meld on the table (it lights up)."}; }
   // discard the highest card that isn't helping toward a meld
   const near=c=>hand.some(o=>o!==c && (o[0]===c[0] || (o[1]===c[1] && Math.abs(tgRank(o)-tgRank(c))<=2)));
   const order=hand.slice().sort((a,b)=>(near(a)-near(b)) || (tgPts(b)-tgPts(a)));
-  return {cards:[order[0]], text:"Discard the "+cardShort(order[0])+": it's high and doesn't help a meld."};
+  return {kind:"disc", cards:[order[0]], text:"Discard the "+cardShort(order[0])+": it's high and doesn't help a meld."};
 }
 function buildPots(){
   const contrib=P().filter(p=>p.total>0);
@@ -1238,6 +1331,14 @@ function renderNow(){
     else app.innerHTML=renderOver();
     return; }
   if(ROLE==="phone"){ app.className="phone"; app.innerHTML=renderPhone(); layer.innerHTML=""; return; }
+  if(ROLE==="practice"){
+    PH.pid=0; PH.tableOn=true; NI.connected=true; NI.claims={0:PH.cid}; PH.hand=S.hands&&S.hands[0]?{r:S.round, c:S.hands[0].slice()}:null;
+    if(S.screen==="setup"){ app.className=""; app.innerHTML=renderPracticeSetup(); layer.innerHTML=renderLayer(); return; }
+    const mine=myTurn(); if(mine && !PH.wasMine){ if(PH.sound) Snd.chime(); turnFlash(); } PH.wasMine=mine;
+    app.className="practice phone";
+    app.innerHTML=`<div class="pside">${practiceBar()}${S.screen==="game"?practiceStrip():""}<div id="ppanel" class="col" style="gap:12px">${renderPracticePanel()}</div></div>`;
+    layer.innerHTML=ui.sheet&&ui.sheet.type==="action"?"":renderLayer();   // the phone panel shows its own action confirm
+    return; }
   if(ui.replaced){ app.className=""; app.innerHTML=renderReplaced(); layer.innerHTML=renderLayer(); return; }
   app.className = S.screen==="game" ? "wide" : "";
   if(S.screen==="setup") app.innerHTML=renderSetup();
@@ -1246,7 +1347,7 @@ function renderNow(){
   layer.innerHTML=renderLayer();
   afterRenderTable(); chipFX(".lseat"); dealFX();
 }
-function commit(){ save(); render(); if(ROLE==="table") publish(); }
+function commit(){ save(); if(ROLE==="practice"){ PH.pending=false; clearTimeout(PH._t); } render(); if(ROLE==="table") publish(); if(ROLE==="practice") practiceTick(); }
 const REDUCED = (()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(_){ return false; } })();
 const REACTS=["Nice hand!","Bluff!","Good luck","Ouch","Your turn!","Haha"];
 function bubbleHTML(p){
@@ -1270,7 +1371,7 @@ function hostSeat(a){
 }
 const HIST_KEY="poker-live-history";
 function localHist(){ try{ return JSON.parse(localStorage.getItem(HIST_KEY))||[]; }catch(_){ return []; } }
-function saveGameRecord(){
+function saveGameRecord(){ if(ROLE==="practice") return;
   if(S.histSaved || !S.players || !S.players.length) return;
   S.histSaved=true;
   const useNet=ALL().some(p=>(p.rebuys|0)>0);
@@ -2201,6 +2302,8 @@ function hintHTML(){
   return `<div class="row" style="justify-content:center;gap:8px;align-items:center"><button class="rx" data-a="phint">💡 Hint</button>${txt?`<span class="small" style="color:var(--gold)">${esc(txt)}</span>`:""}</div>`;
 }
 function phTop(title){
+  if(ROLE==="practice") return `<div class="ptop"><div class="col" style="gap:2px;min-width:0"><span class="eyebrow">${S.round?roundLabel():"Practice"}</span><h2>${title}</h2></div>
+    <button class="linkbtn" style="min-height:32px;text-decoration:none" data-a="psound" aria-pressed="${PH.sound}">${PH.sound?"Sound: on":"Sound: off"}</button></div>`;
   return `<div class="ptop"><div class="col" style="gap:2px;min-width:0"><span class="eyebrow">Table ${esc(PH.code)}${S.round?" · "+roundLabel():""}</span><h2>${title}</h2></div>
     <div class="col" style="gap:2px;align-items:flex-end;flex:none">
       <span class="conn"><span class="dot ${NI.connected&&PH.tableOn?"":"off"}"></span>${!NI.connected?"Reconnecting…":(PH.tableOn?"Connected":"Table offline")}</span>
@@ -2304,7 +2407,7 @@ function renderSeatPick(me){
   const n=P().length, can=!!S.prompt && S.screen==="game", sel=PH.seatSel!=null?P().find(p=>p.id===PH.seatSel):null;
   const seats=P().map((p,i)=>{ const a=Math.PI/2+i*2*Math.PI/n, x=50+40*Math.cos(a), y=50+42*Math.sin(a);
     return `<button class="mseat ${p.id===me.id?"mine":""} ${sel&&sel.id===p.id?"sel":""}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" data-a="pseatsel" data-i="${p.id}" ${!can||p.id===me.id?"disabled":""} aria-label="${esc(p.name)}'s seat">
-      ${avatar(p,i,26)}<span class="mn">${esc(p.name)}${p.id===me.id?" (you)":""}</span></button>`; }).join("");
+      ${avatar(p,i,26)}<span class="mn">${esc(p.name)}${p.id===me.id&&ROLE!=="practice"?" (you)":""}</span></button>`; }).join("");
   return `${phTop("Pick your seat")}
     <span class="soft" style="font-size:14px">${can?"Tap the seat where you're really sitting. You swap places with whoever is there. The bottom of this drawing is the bottom edge of the iPad screen.":"You can change seats between rounds, while the dealer is dealing."}</span>
     <div class="mini"><div class="felt2"></div>${seats}</div>
@@ -2426,7 +2529,7 @@ function renderPhoneTongits(me){
   else if(play) hint=sel.length===1?"Discard it, or tap a meld on the table to add it there.":sel.length>=3?(meldOK?"That's a meld: lay it down, or tap a meld to add these cards.":"Not a meld. Tap a meld on the table to add the cards there."):"Pick cards to lay down, add to a meld, or discard.";
   else if(!S.result && !S.prompt) hint="Tap cards to plan your melds.";
   const owners=P().filter(q=>z.melds.some(m=>m.owner===q.id));
-  const meldsHTML=owners.length?owners.map(q=>`<div class="tgm"><b>${esc(q.name)}${q.id===me.id?" (you)":""}</b>${z.melds.map((m,k)=>m.owner!==q.id?"":`<button class="tgmb" data-a="tgsap" data-m="${k}" ${play&&can&&sel.length&&tgIsMeld([...m.cards,...sel])?"":"disabled"} aria-label="Add the picked cards to this meld">${m.cards.map(c=>cardHTML(c,"sm")).join("")}</button>`).join("")}</div>`).join(""):`<span class="soft" style="font-size:13px">No melds laid down yet</span>`;
+  const meldsHTML=owners.length?owners.map(q=>`<div class="tgm"><b>${esc(q.name)}${q.id===me.id&&ROLE!=="practice"?" (you)":""}</b>${z.melds.map((m,k)=>m.owner!==q.id?"":`<button class="tgmb" data-a="tgsap" data-m="${k}" ${play&&can&&sel.length&&tgIsMeld([...m.cards,...sel])?"":"disabled"} aria-label="Add the picked cards to this meld">${m.cards.map(c=>cardHTML(c,"sm")).join("")}</button>`).join("")}</div>`).join(""):`<span class="soft" style="font-size:13px">No melds laid down yet</span>`;
   const others=P().filter(q=>q.id!==me.id && !q.out && !q.waiting).map(q=>`<span class="pzo ${P()[S.turn]===q?"on":""}">${esc(q.name)} <b>${handLen(q.id)}</b>${E&&E.pts[q.id]!=null?" · "+E.pts[q.id]+" pts":""}</span>`).join("");
   let btns="";
   if(f && f.caller!==me.id && !myResp && !S.result) btns=`<div class="grid2"><button class="btn-ghost btn-big" data-a="tgresp" data-v="fold" ${can?"":"disabled"}>Fold</button><button class="btn-gold btn-big" data-a="tgresp" data-v="challenge" ${can&&tgHasMeld(me.id)||can&&tgHasQuadHand(raw)?"":"disabled"}>Challenge</button></div>
@@ -2495,7 +2598,7 @@ function reslistHTML(me){
   const R=S.result; if(!R || !S.shown) return "";
   const wins=new Set(); R.pots.forEach(pt=>pt.winners.forEach(i=>{ if(P()[i]) wins.add(P()[i].id); }));
   return `<div class="reslist"><span class="eyebrow">Showdown</span>${Object.keys(S.shown).map(id=>{ const p=P().find(q=>q.id===+id); if(!p) return "";
-    return `<div class="rr"><b>${esc(p.name)}${p.id===me.id?" (you)":""}</b><span class="hand">${S.shown[id].map(c=>cardHTML(c,"sm")).join("")}</span></div>
+    return `<div class="rr"><b>${esc(p.name)}${p.id===me.id&&ROLE!=="practice"?" (you)":""}</b><span class="hand">${S.shown[id].map(c=>cardHTML(c,"sm")).join("")}</span></div>
       <div class="rr" style="justify-content:space-between;margin-top:-4px"><span class="muted small">${esc((S.handNames||{})[id]||"")}</span>${wins.has(p.id)?'<b class="gold" style="flex:none">Winner</b>':""}</div>`; }).join("")}</div>`;
 }
 function renderPhoneCards(me){
@@ -2548,7 +2651,7 @@ function phoneList(me){
   const rows=P().map((p,i)=>{
     const st=p.out?"Out":p.waiting?"Next round":p.folded?"Folded":p.allIn?"All-in":(i===S.turn?"Playing":(p.bet>0&&S.stage<SHW()?"In "+fmt(p.bet):""));
     return `<div class="prow ${i===S.turn?"turn":""} ${p.folded||p.out||p.waiting?"dim":""} ${p.id===me.id?"me":""}">
-      ${avatar(p,i,24)}<span class="pn">${esc(p.name)}${p.id===me.id?" (you)":""}${i===S.dealer?' <span class="small muted">· dealer</span>':""}</span>
+      ${avatar(p,i,24)}<span class="pn">${esc(p.name)}${p.id===me.id&&ROLE!=="practice"?" (you)":""}${i===S.dealer?' <span class="small muted">· dealer</span>':""}</span>
       <span class="ps">${st}</span><span class="pc">${fmt(p.chips)}</span></div>`;
   }).join("");
   return `<div class="col" style="gap:6px"><span class="eyebrow">Everyone at the table</span><div class="plist">${rows}</div></div>`;
@@ -2616,7 +2719,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.3";
+const APP_V="2026-12-06.4";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -2717,7 +2820,8 @@ document.addEventListener("click", e=>{
   const el=e.target.closest("[data-a]"); if(!el) return;
   const a=el.dataset.a, i=+el.dataset.i;
   if(a==="closebg"){ if(e.target===el){ ui.sheet=null; ui.formError=""; render(); } return; }
-  if(ROLE==="phone"){
+  if(ROLE==="practice" && el.closest("#ppanel") && ["pundo","pseatopen","pleave","pchange"].includes(a)) return;
+  if(ROLE==="phone" || (ROLE==="practice" && el.closest("#ppanel"))){
     switch(a){
       case "pcode": { const v=cleanCode((document.getElementById("pc")||{}).value); if(v.length<4){ PH.err="Type the 4-letter code shown on the iPad."; render(); return; }
         PH.code=v; PH.err=""; PH.pid=null; phSave(); phoneWatch(); render(); return; }
@@ -2898,6 +3002,10 @@ document.addEventListener("click", e=>{
     case "close": { const wasOpts=ui.sheet&&ui.sheet.type==="opts"; ui.sheet=null; ui.formError=""; if(wasOpts) commit(); else render(); break; }
     case "seatmove": { const n=P().length, j=(i+(+el.dataset.d)+n)%n; swapSeats(i,j); commit(); break; }
     case "undo": undo(); break;
+    case "prgame": S.settings.cards=el.dataset.v; save(); render(); break;
+    case "prbots": S.settings.bots=+el.dataset.v; save(); render(); break;
+    case "prstart": practiceStart(); break;
+    case "pquit": clearTimeout(ui.botT); ui.botT=null; { const st=S.settings; S=freshState(); S.settings={...S.settings, ...st}; } undoStack=[]; PH.replay=false; save(); render(); break;
     case "undoyes": { const r=ui.undoReq; ui.undoReq=null; if(!undoStack.length){ ui.sheet=null; render(); break; }
       S=JSON.parse(undoStack.pop()); ui.sheet=null; if(S.turn>=0) S.turnAt=Date.now(); if(r) S.undoAns={pid:r.pid, ok:true, k:Date.now()}; toast("Undid last step"); commit(); break; }
     case "undono": { const r=ui.undoReq; ui.undoReq=null; ui.sheet=null; if(r){ S.undoAns={pid:r.pid, ok:false, k:Date.now()}; commit(); } else render(); break; }
@@ -3034,6 +3142,8 @@ function tvWatch(){
   }, c=>{ if(c!==NI.connected){ NI.connected=c; render(); } });
 }
 (function boot(){
+  if(ROLE==="practice"){ Net.send=(code,act)=>{ setTimeout(()=>{ NI.claims={0:PH.cid}; hostApply(act); if(PH.pending){ PH.pending=false; render(); } },0); return Promise.resolve(); };
+    const s=load(); if(s && s.S){ S=s.S; undoStack=s.undoStack||[]; } PH.cid=PH.cid||"me"; render(); practiceTick(); return; }
   if(ROLE==="tv"){ S=freshState(); render(); tvWatch(); Wake.on(); return; }
   const s=load();
   if(ROLE==="phone"){
