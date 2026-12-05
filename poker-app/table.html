@@ -78,7 +78,14 @@
   #app.wide{max-width:none;height:100vh;height:100dvh;min-height:0;overflow:hidden;padding:calc(12px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));gap:10px}
   .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .tablearea{position:relative;flex:1;min-height:360px}
-  .felt{position:absolute;inset:24% 22%;border-radius:50%;background:radial-gradient(ellipse at 50% 38%,#2C7D54 0%,#1E5E3F 58%,#164832 100%);border:16px solid #5A3A22;box-shadow:inset 0 0 0 3px #7C5735,inset 0 12px 40px rgba(0,0,0,.35),0 20px 60px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}
+  :root{--f1:#2C7D54;--f2:#1E5E3F;--f3:#164832}
+  html[data-felt=blue]{--f1:#2F6FA6;--f2:#20537F;--f3:#173C5E}
+  html[data-felt=red]{--f1:#A33B3B;--f2:#7E2A2A;--f3:#5C1D1D}
+  .swrow{display:flex;gap:10px;flex-wrap:wrap}
+  .sw{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 10px;min-width:88px;background:var(--bg);border:2px solid var(--line);border-radius:12px;color:var(--text);font-size:13px;font-weight:700}
+  .sw.on{border-color:var(--gold);background:#2A3E22}
+  .sw .fz{width:56px;height:36px;border-radius:50%;border:4px solid #5A3A22}
+  .felt{position:absolute;inset:24% 22%;border-radius:50%;background:radial-gradient(ellipse at 50% 38%,var(--f1) 0%,var(--f2) 58%,var(--f3) 100%);border:16px solid #5A3A22;box-shadow:inset 0 0 0 3px #7C5735,inset 0 12px 40px rgba(0,0,0,.35),0 20px 60px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}
   .potbox{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 10%}
   .potlbl{font-size:14px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#CFE3D6}
   .potnum{font-size:clamp(44px,6vw,80px);font-weight:800;color:var(--gold);line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 rgba(0,0,0,.25)}
@@ -365,7 +372,11 @@ function render(){
   if(rendering) return; rendering=true;
   try{ renderNow(); } finally { rendering=false; }
 }
+const FELTS=[["green","Green","radial-gradient(#2C7D54,#164832)"],["blue","Blue","radial-gradient(#2F6FA6,#173C5E)"],["red","Red","radial-gradient(#A33B3B,#5C1D1D)"]];
+function lookHTML(){ const f=S.settings.felt||"green";
+  return `<label>Felt colour</label><div class="swrow" role="radiogroup" aria-label="Felt colour">${FELTS.map(([v,l,c])=>`<button class="sw ${f===v?"on":""}" role="radio" aria-checked="${f===v}" data-a="setfelt" data-v="${v}"><span class="fz" style="background:${c}"></span>${l}</button>`).join("")}</div>`; }
 function renderNow(){
+  document.documentElement.dataset.felt=(S.settings&&S.settings.felt)||"green";
   app.className = S.screen==="game" ? "wide" : "";
   if(S.screen==="setup") app.innerHTML=renderSetup();
   else if(S.screen==="game") app.innerHTML=renderGame();
@@ -410,6 +421,7 @@ function renderSetup(){
       <span class="small muted">Smallest amount a bet or raise can add.</span>
     </div>
   </div>
+  <div class="card">${lookHTML()}</div>
   <div class="card">
     <div class="row between"><label>Players · ${S.draftPlayers.length}</label>
       <button class="btn-outline-gold" style="border-radius:999px;min-height:38px" data-a="padd">+ Add player</button></div>
@@ -549,6 +561,7 @@ function renderLayer(){
   if(s.type==="action") return "";
   if(s.type==="seats") return wrap(renderSeatsEdit());
   if(s.type==="menu") return wrap(renderMenu());
+  if(s.type==="look") return wrap(`<h2>Table look</h2>${lookHTML()}<button class="btn-gold btn-big" data-a="close">Done</button>`);
   if(s.type==="log") return wrap(renderLog());
   if(s.type==="ante") return wrap(renderAnteEdit());
   if(s.type==="rounds") return wrap(renderRoundsEdit());
@@ -687,6 +700,7 @@ function renderMenu(){
     <div class="col">
       <button class="menu-item" data-a="chipsnd">Chip sounds: ${ChipSnd.on?"on":"off"}</button>
       <button class="menu-item" data-a="backup">Back up this game (save a file)</button>
+      <button class="menu-item" data-a="sheet" data-s="look">Table look (felt colour)</button>
       <button class="menu-item" data-a="sheet" data-s="log">Game log</button>
       <button class="menu-item" data-a="sheet" data-s="ante">Change pot money (now ${fmt(S.settings.ante)})</button>
       <button class="menu-item" data-a="sheet" data-s="rounds">Change number of rounds (now ${roundsSet()?fmt(S.settings.rounds):"no limit"})</button>
@@ -792,7 +806,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-05.9";
+const APP_V="2026-12-05.10";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -925,6 +939,7 @@ document.addEventListener("click", e=>{
     case "seatmove": { const n=P().length, j=(i+(+el.dataset.d)+n)%n; swapSeats(i,j); commit(); break; }
     case "undo": undo(); break;
     case "menu": ui.sheet={type:"menu"}; render(); break;
+    case "setfelt": S.settings.felt=el.dataset.v; save(); render(); break;
     case "sheet": ui.sheet={type:el.dataset.s}; ui.formError=""; render(); break;
     case "pickwin": {
       const pt=S.result.pots[+el.dataset.k]; const ix=pt.winners.indexOf(i);
