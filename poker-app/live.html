@@ -209,6 +209,7 @@
   .tgm .hand{gap:2px} .tgmb{display:flex;gap:2px;background:none;border:2px solid transparent;border-radius:8px;padding:2px;min-height:0}
   .pztable .tgmb .pc+.pc{margin-left:-12px} .pztable .tgm b{min-width:0;font-size:12px}
   .tgmb:not([disabled]){border-color:var(--gold);box-shadow:0 0 0 2px rgba(227,181,79,.25)} .tgmb[disabled]{opacity:1}
+  .tgpays{display:flex;flex-direction:column;gap:3px;font-size:15px;color:#E8F1EC;margin:4px 0} .tgpays .small{color:#CFE3D6}
   .pc.flipin{animation:flipIn .55s cubic-bezier(.2,.8,.2,1) both}
   @keyframes flipIn{0%{transform:rotateY(90deg) scale(.8);opacity:.3}100%{transform:none;opacity:1}}
   .hand{display:flex;gap:5px;justify-content:center}
@@ -661,13 +662,13 @@ function startHand(){
     p.bet=0; p.total=0; p.folded=false; p.allIn=false; p.acted=false;
   });
   if(!P()[S.dealer] || P()[S.dealer].out) S.dealer = nextIdx(S.dealer, p=>!p.out);
-  const ante=S.settings.ante; let taken=0;
+  const tgPts0=(CARDMODE()==="tongits" && S.settings.tgpay==="points"), ante=(tgPts0 && !S.settings.tgjack)?0:S.settings.ante; let taken=0;
   P().forEach(p=>{
     if(p.out) return;
     const a=Math.min(ante,p.chips); p.chips-=a; p.total+=a; taken+=a;
     if(p.chips===0) p.allIn=true;
   });
-  addLog("Round "+S.round+" — dealer: "+P()[S.dealer].name+". Pot money "+fmt(ante)+" taken from each player (pot "+fmt(taken)+").");
+  addLog("Round "+S.round+" — dealer: "+P()[S.dealer].name+"."+(ante?(tgPts0?" "+fmt(ante)+" from each player goes into the jackpot.":" Pot money "+fmt(ante)+" taken from each player (pot "+fmt(taken)+")."):" Losers pay the winner at the end."));
   S.sbIdx=-1; S.bbIdx=-1;
   P().forEach(p=>{ if(!p.out){ const t=stOf(p.id); t.hands++; if(t.low==null||p.chips+p.total<t.low) t.low=p.chips+p.total; } });
   const st=S.settings, live=P().filter(p=>!p.out).length;
@@ -859,9 +860,26 @@ function tgEnd(winIdx, how, text){
   z.end={how, pts:Object.fromEntries(P().filter(q=>S.hands[q.id]).map(q=>[q.id,tgPoints(S.hands[q.id])])), hands:Object.fromEntries(P().filter(q=>S.hands[q.id]).map(q=>[q.id,tgSort(S.hands[q.id])])),
     burned:P().filter(q=>S.hands[q.id] && !tgHasMeld(q.id)).map(q=>q.id)};
   z.fight=null; S.turn=-1; S.stage=1;
+  if(S.settings.tgpay==="points") text=text.replace(" wins the pot."," wins.");
   addLog(text);
+  let pays=null, jack=null;
+  if(S.settings.tgpay==="points"){
+    const base=S.settings.ante|0;
+    const cnt={}; (S.hands[w.id]||[]).forEach(c=>cnt[c[0]]=(cnt[c[0]]||0)+1);
+    const secrets=Object.values(cnt).filter(v=>v>=4).length + z.melds.filter(m=>m.owner===w.id && m.cards.length===4 && m.cards.every(c=>c[0]===m.cards[0][0])).length;
+    pays=P().filter(q=>q!==w && S.hands[q.id]).map(q=>{ const burned=z.end.burned.includes(q.id), why=[];
+      let amt=base; why.push("base "+fmt(base));
+      if(burned){ amt+=base; why.push("burned +"+fmt(base)); }
+      if(how==="tongits"){ amt+=base; why.push("Tong-its +"+fmt(base)); }
+      if(secrets){ amt+=secrets*base; why.push(secrets+" four of a kind +"+fmt(secrets*base)); }
+      return {from:q.id, to:w.id, amt, why:why.join(", ")}; });
+    if(S.settings.tgjack){ const streak=S.tgLastWin===w.id; jack=(streak||isLastRound())?"take":"carry"; }
+  }
+  S._tgPay={pays, jack};
   S.lastAction={k:Date.now(), id:w.id, t:"win", text:w.name+(how==="tongits"?": Tong-its!":" wins")};
-  S.result={type:"tongits", how, pots:[{amount:pot(), elig:[winIdx], winners:[winIdx]}]};
+  const tp=S._tgPay||{}; delete S._tgPay;
+  const potAmt = tp.pays ? (tp.jack==="take" ? pot()+(S.jackpot|0) : 0) : pot();
+  S.result={type:"tongits", how, pays:tp.pays||null, jack:tp.jack||null, pots:[{amount:potAmt, elig:[winIdx], winners:[winIdx]}]};
 }
 // the stock ran out: lowest points wins among players who laid down a meld; a tie goes to whoever drew the last card
 function tgStockOut(){
@@ -1033,6 +1051,16 @@ function winByFold(i){
 function award(){
   snapshot();
   const won={}, rtype=S.result.type;
+  if(rtype==="tongits" && S.result.pays){
+    S.result.pays.forEach(py=>{ const a=P().find(q=>q.id===py.from), b=P().find(q=>q.id===py.to); if(!a||!b) return;
+      const amt=Math.min(py.amt, a.chips); a.chips-=amt; b.chips+=amt; won[b.id]=(won[b.id]||0)+amt;
+      addLog(a.name+" pays "+b.name+" "+fmt(amt)+" ("+py.why+")."+(amt<py.amt?" That's all they had.":"")); });
+    const w=P()[S.result.pots[0].winners[0]];
+    if(S.result.jack==="carry"){ const add=pot(); S.jackpot=(S.jackpot|0)+add; P().forEach(q=>q.total=0); S.tgLastWin=w.id;
+      addLog("Jackpot is now "+fmt(S.jackpot)+". "+w.name+" takes it by winning the next game too."); S.result.pots=[]; }
+    else if(S.result.jack==="take"){ addLog(w.name+" wins the jackpot of "+fmt(S.result.pots[0].amount)+"!"); S.jackpot=0; S.tgLastWin=null; }
+    else if(!S.result.jack){ S.result.pots=[]; }
+  } else if(rtype==="tongits" && CARDMODE()==="tongits"){ S.tgLastWin=null; }
   S.result.pots.forEach((pt,k)=>{
     const ws=[...pt.winners].sort((a,b)=>((a-S.dealer-1+P().length*2)%P().length)-((b-S.dealer-1+P().length*2)%P().length));
     const share=Math.floor(pt.amount/ws.length); let rem=pt.amount-share*ws.length;
@@ -1400,7 +1428,11 @@ function renderSetup(){
   <div class="card">
     <label>Cards</label>
     <div class="seg" role="radiogroup" aria-label="Cards">${[["real","Real cards","Use a physical deck"],["holdem","Virtual: Texas Hold'em","The app deals; cards on phones"],["lucky9","Virtual: Lucky 9","The app deals; closest to 9 wins; three of a kind beats all"],["pusoy","Virtual: Pusoy Dos","2 to 4 players; first to empty their hand wins"],["tongits","Virtual: Tong-its","3 players; rummy with melds and sapaw"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.cards||"real")===v}" class="${(st.cards||"real")===v?"on":""}" data-a="setcards" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
-    ${st.cards==="tongits"?`<span class="small muted">No betting. Everyone puts in the pot money and the winner takes it. For exactly 3 players: the dealer gets 13 cards and starts by discarding, the others get 12. Win by using up every card (Tong-its), by calling a draw and having the lowest points, or with the lowest points when the stock runs out. Ace counts 1, picture cards 10.</span>`:""}
+    ${st.cards==="tongits"?`<span class="small muted">No betting. Everyone puts in the pot money and the winner takes it. For exactly 3 players: the dealer gets 13 cards and starts by discarding, the others get 12. Win by using up every card (Tong-its), by calling a draw and having the lowest points, or with the lowest points when the stock runs out. Ace counts 1, picture cards 10.</span>
+    <label>How the winner gets paid</label>
+    <div class="seg" role="radiogroup" aria-label="Tong-its payouts">${[["pot","Winner takes the pot","Everyone puts in the pot money each game"],["points","Losers pay the winner","Traditional: base, burned, Tong-its and four-of-a-kind extras"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.tgpay||"pot")===v}" class="${(st.tgpay||"pot")===v?"on":""}" data-a="settgpay" data-v="${v}"><b>${l}</b><span class="small">${d}</span></button>`).join("")}</div>
+    ${st.tgpay==="points"?`<span class="small muted">The pot money becomes the base payment. Each loser pays the base. A burned loser (no meld laid down) pays double. A Tong-its win costs each loser one more base. Each four of a kind the winner has (hidden or laid down) costs each loser one more base.</span>
+      <label class="chk"><input type="checkbox" data-in="tgjack" ${st.tgjack?"checked":""}> Jackpot: everyone also adds the pot money each game, and it goes to the first player to win two games in a row</label>`:""}`:""}
     ${st.cards==="pusoy"||st.cards==="tongits"?`<label class="chk"><input type="checkbox" data-in="hints" ${st.hints!==false?"checked":""}> Show a Hint button on phones</label>`:""}
     ${st.cards==="pusoy"?`<span class="small muted">No betting. Everyone puts in the pot money, the app deals all the cards, and the first player to play all their cards wins the pot. Blinds aren't used. Cards rank 3 (low) up to 2 (high), and suits rank ♣ ♠ ♥ ♦. Whoever holds the lowest card starts.</span>`:""}
     ${st.cards==="holdem"||st.cards==="lucky9"?`<label class="chk"><input type="checkbox" data-in="learn" ${st.learn?"checked":""}> Learning mode: show each player their rough chance of winning while they look at their cards</label>`:""}
@@ -1545,8 +1577,13 @@ function renderGame(){
     if(R.type==="tongits"){
       const w=R.pots[0].winners[0], E=(S.tg&&S.tg.end)||{pts:{},burned:[]};
       const head={tongits:"Tong-its!",draw:"Draw (fight)",stock:"The stock ran out"}[R.how]||"Finished";
-      center=`<span class="potlbl">${head}</span><span class="potnum">${fmt(R.pots[0].amount)}</span>
-        <span class="potsub">${esc(P()[w].name)} wins the pot</span>
+      const pl=id=>{ const q=P().find(x=>x.id===id); return q?esc(q.name):"?"; };
+      center=R.pays?`<span class="potlbl">${head}</span><span class="potsub">${esc(P()[w].name)} wins</span>
+        <div class="tgpays">${R.pays.map(py=>`<div><b>${pl(py.from)}</b> pays <b class="gold">${fmt(py.amt)}</b><span class="small"> · ${esc(py.why)}</span></div>`).join("")}</div>
+        ${R.jack==="take"?`<span class="potmeta">${esc(P()[w].name)} also wins the jackpot: <b class="gold">${fmt(R.pots[0].amount)}</b></span>`:R.jack==="carry"?`<span class="potmeta">Jackpot ${fmt((S.jackpot|0)+pot())} carries over. ${esc(P()[w].name)} takes it by winning the next game too.</span>`:""}`
+       :`<span class="potlbl">${head}</span><span class="potnum">${fmt(R.pots[0].amount)}</span>
+        <span class="potsub">${esc(P()[w].name)} wins the pot</span>`;
+      center+=`
         <span class="potmeta">${P().filter(q=>E.pts[q.id]!=null).map(q=>esc(q.name)+" "+E.pts[q.id]+(E.pts[q.id]===1?" pt":" pts")+(E.burned.includes(q.id)?" (burned)":"")).join(" · ")}</span>${ante}${btns}`;
     } else if(R.type==="pusoy"){
       const w=R.pots[0].winners[0], L=S.pz&&S.pz.last;
@@ -1581,7 +1618,7 @@ function renderGame(){
     center=`<div class="tgpiles"><div class="tgpile">${cardHTML("back","md")}<span>Stock · ${z.stockN|0}</span></div><div class="tgpile">${top?cardHTML(top,"md"):cardHTML(null,"md")}<span>Discard</span></div></div>
       ${owners.length?`<div class="tgmelds">${owners.map(q=>`<div class="tgm"><b>${esc(q.name)}</b>${z.melds.filter(m=>m.owner===q.id).map(m=>`<span class="hand">${m.cards.map(c=>cardHTML(c,"sm")).join("")}</span>`).join("")}</div>`).join("")}</div>`:`<span class="potmeta">No melds laid down yet</span>`}
       <span class="potsub">${f?esc(P().find(q=>q.id===f.caller).name)+" called a draw: the others challenge or fold":who?esc(who.name)+(z.phase==="draw"?" draws or takes the discard":" lays down melds or discards")+(S.settings.timer?` · <span class="tmr" data-base="${S.turnAt||Date.now()}">${tmrText(S.turnAt||Date.now())}</span>`:""):""}</span>
-      <span class="potmeta">Pot ${fmt(pot())} · Tong-its, or the lowest points, wins it</span>`;
+      <span class="potmeta">${S.settings.tgpay==="points"?"Losers pay the winner at the end"+(S.settings.tgjack?` · Jackpot <b class="gold">${fmt((S.jackpot|0)+pot())}</b>`:""):`Pot ${fmt(pot())} · Tong-its, or the lowest points, wins it`}</span>`;
   } else if(CARDMODE()==="pusoy"){
     const z=S.pz||{}, L=z.last, who=S.turn>=0?P()[S.turn]:null, lp=L?P().find(q=>q.id===L.by):null;
     center=`${L?`<span class="potlbl">${esc(lp?lp.name:"?")} played · ${esc(L.name)}</span><div class="hand pzlast">${L.cards.map(c=>cardHTML(c,"md")).join("")}</div>`
@@ -2293,7 +2330,8 @@ function renderPhoneTongits(me){
   if(S.brk) banner=`<div class="banner go">Break · back in <span class="brk" data-end="${PH.brkLocal+S.brk.mins*60000}">${brkText(PH.brkLocal+S.brk.mins*60000)}</span></div>`;
   else if(me.out) banner=`<div class="banner wait">You're out of points.${S.settings.rebuys?" Ask the dealer to tap Rebuy on your seat.":""}</div>`;
   else if(me.waiting) banner=`<div class="banner wait">You join from the next round.</div>`;
-  else if(S.result){ const w=P()[S.result.pots[0].winners[0]]; banner=`<div class="banner ${w&&w.id===me.id?"win":"wait"}">${w?(w.id===me.id?"You win the pot!":esc(w.name)+" wins the pot"):""}${E&&E.pts[me.id]!=null?" · you had "+E.pts[me.id]+" points":""}</div>`; }
+  else if(S.result){ const w=P()[S.result.pots[0].winners[0]], py=(S.result.pays||[]).find(x=>x.from===me.id), got=(S.result.pays||[]).reduce((a,x)=>a+(x.to===me.id?x.amt:0),0);
+    banner=`<div class="banner ${w&&w.id===me.id?"win":"wait"}">${w?(w.id===me.id?(S.result.pays?"You win! You collect "+fmt(got)+(S.result.jack==="take"?" plus the jackpot":""):"You win the pot!"):esc(w.name)+" wins"+(S.result.pays?"":" the pot")):""}${E&&E.pts[me.id]!=null?" · you had "+E.pts[me.id]+" points":""}${py?`<br><span style="font-size:14px">You pay ${fmt(py.amt)}: ${esc(py.why)}</span>`:""}</div>`; }
   else if(S.prompt) banner=`<div class="banner wait">Cards are dealt. ${P()[S.dealer]===me?"You're the dealer: tap Start playing on the iPad, then discard first.":"Look for melds while you wait."}</div>`;
   else if(f && f.caller===me.id) banner=`<div class="banner go">You called a draw. Waiting for the others to challenge or fold.</div>`;
   else if(f && !myResp) banner=`<div class="banner go">${esc(P().find(q=>q.id===f.caller).name)} called a draw! Challenge or fold?</div>`;
@@ -2461,7 +2499,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.1";
+const APP_V="2026-12-06.2";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -2638,6 +2676,7 @@ document.addEventListener("click", e=>{
     }
     case "rebuy": rebuy(i); commit(); break;
     case "setcards": S.settings.cards=el.dataset.v; save(); render(); break;
+    case "settgpay": S.settings.tgpay=el.dataset.v; save(); render(); break;
     case "setfelt": S.settings.felt=el.dataset.v; save(); if(S.screen==="game") commit(); else render(); break;
     case "setback": S.settings.back=el.dataset.v; save(); if(S.screen==="game") commit(); else render(); break;
     case "repopen": ui.sheet={type:"replay"}; ui.repK=0; render(); break;
@@ -2782,6 +2821,7 @@ document.addEventListener("click", e=>{
 document.addEventListener("input", e=>{
   const el=e.target, k=el.dataset.in; if(!k) return;
   if(k==="pname"){ S.draftPlayers[+el.dataset.i]=el.value; save(); return; }
+  if(k==="tgjack"){ S.settings.tgjack=el.checked; save(); render(); return; }
   if(k==="automove"||k==="hints"){ S.settings[k]=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
   if(k==="learn"){ S.settings.learn=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
   if(k==="blinds"||k==="rebuys"){ S.settings[k]=el.checked; save(); render(); return; }
