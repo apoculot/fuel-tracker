@@ -118,7 +118,7 @@
   .flychip{position:absolute;transform:translate(-50%,-50%);background:var(--gold);color:var(--gold-ink);font-weight:800;border-radius:999px;padding:6px 14px;font-size:18px;z-index:5;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap}
   .banner.win{background:var(--gold);color:var(--gold-ink);font-weight:800;font-size:20px;animation:bump .6s ease-out}
   @media (prefers-reduced-motion:reduce){.betchip.fly,.potnum.bump,.banner.win{animation:none}}
-  .lb{display:grid;grid-template-columns:28px minmax(0,1fr) 52px 44px 76px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .lb{display:grid;grid-template-columns:24px minmax(0,1fr) 50px 40px 40px 70px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
   .lb .n{text-align:right;font-variant-numeric:tabular-nums}
   .lb.h{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
   .ticker{position:absolute;left:50%;top:31%;transform:translate(-50%,-50%);z-index:6;pointer-events:none;background:#0E2219;border:2px solid var(--c,#E3B54F);color:var(--text);
@@ -153,6 +153,17 @@
   .mseat .mn{max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mseat.mine{border-color:var(--gold);background:#2A3E22}
   .mseat.sel{border-color:#7FD1A8;box-shadow:0 0 0 4px rgba(127,209,168,.3)}
+  .awards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+  .award{background:var(--card);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px;border-top:3px solid var(--gold)}
+  .award .at{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);font-weight:800}
+  .stg{display:grid;grid-template-columns:minmax(0,1fr) 52px 48px 52px 52px 64px;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .stg .n{text-align:right;font-variant-numeric:tabular-nums}
+  .stg.h{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+  .edr{display:grid;grid-template-columns:30px minmax(0,1fr) 96px 86px;gap:8px;align-items:center}
+  .edr input{font-size:16px;padding:9px 10px}
+  .leavebtn{min-height:40px;border-radius:10px;font-size:13px;padding:0 10px;background:transparent;border:1px solid var(--line2);color:var(--soft)}
+  .leavebtn.on{border-color:#6B3A33;background:#3A1F1F;color:#F4B4A8}
+  .brk{font-variant-numeric:tabular-nums}
   .conn{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted);margin-top:3px;white-space:nowrap}
   .dot{width:8px;height:8px;border-radius:50%;background:#6FD39C;flex:none}
   .dot.off{background:#6B7F75} .dot.none{background:transparent;border:1.5px solid #6B7F75}
@@ -458,7 +469,7 @@ function startGame(){
   const st=S.settings;
   const names=S.draftPlayers.map((n,i)=>n.trim()||("Player "+(i+1)));
   S.players=names.map((name,i)=>({id:i,name,color:PALETTE[i%PALETTE.length],chips:st.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:false}));
-  S.gameId=Date.now().toString(36)+Math.random().toString(36).slice(2,6); S.histSaved=false; S.lastPayout=null;
+  S.gameId=Date.now().toString(36)+Math.random().toString(36).slice(2,6); S.histSaved=false; S.lastPayout=null; S.stats={}; S.left=[]; S.brk=null;
   S.dealer=0; S.round=0; S.log=[]; undoStack=[];
   S.screen="game";
   if(!S.code){ S.code=genCode(); hostConnect(); }
@@ -483,6 +494,7 @@ function startHand(){
   });
   addLog("Round "+S.round+" — dealer: "+P()[S.dealer].name+". Pot money "+fmt(ante)+" taken from each player (pot "+fmt(taken)+").");
   S.sbIdx=-1; S.bbIdx=-1;
+  P().forEach(p=>{ if(!p.out){ const t=stOf(p.id); t.hands++; if(t.low==null||p.chips+p.total<t.low) t.low=p.chips+p.total; } });
   const st=S.settings, live=P().filter(p=>!p.out).length;
   if(st.blinds && live>=2){
     S.sbIdx = live===2 ? S.dealer : nextIdx(S.dealer, p=>!p.out);
@@ -525,6 +537,7 @@ function act(type, target){
     } else { addLog(p.name+" went all-in with "+fmt(p.bet)+" (a call)."); txt=p.name+" goes all-in: "+fmt(p.bet); }
   }
   p.acted=true;
+  { const t=stOf(p.id); if(type==="fold") t.folds++; if(type==="raise" && p.bet>0 && S.curBet===p.bet) t.raises++; if(p.allIn && type!=="fold") t.allins++; }
   S.lastAction={k:Date.now(), id:p.id, t:type, text:txt};
   afterAction();
 }
@@ -575,7 +588,7 @@ function winByFold(i){
 
 function award(){
   snapshot();
-  const won={};
+  const won={}, rtype=S.result.type;
   S.result.pots.forEach((pt,k)=>{
     const ws=[...pt.winners].sort((a,b)=>((a-S.dealer-1+P().length*2)%P().length)-((b-S.dealer-1+P().length*2)%P().length));
     const share=Math.floor(pt.amount/ws.length); let rem=pt.amount-share*ws.length;
@@ -583,11 +596,23 @@ function award(){
     const label=S.result.pots.length>1?(k===0?"Main pot":"Side pot "+k)+" ":"Pot ";
     addLog(label+fmt(pt.amount)+" → "+ws.map(i=>P()[i].name).join(" & ")+(ws.length>1?" (split)":"")+".");
   });
+  P().forEach(p=>{ if(p.out||p.waiting) return; const t=stOf(p.id);
+    if(won[p.id]){ t.won++; t.biggest=Math.max(t.biggest, won[p.id]); t.streak++; t.best=Math.max(t.best,t.streak); } else t.streak=0;
+    if(rtype==="showdown" && !p.folded) t.showdowns++;
+    if(t.low==null||p.chips<t.low) t.low=p.chips; });
   P().forEach(p=>{ p.total=0; p.bet=0; if(p.chips<=0 && !p.waiting){ if(!p.out) addLog(p.name+" is out of points."); p.out=true; } });
   S.result=null;
   S.lastPayout={k:Date.now(), r:S.round, list:Object.keys(won).map(id=>({id:+id, amount:won[id]}))};
   S.lastAction={k:Date.now(), id:S.lastPayout.list.length===1?S.lastPayout.list[0].id:null, t:"win",
     text:S.lastPayout.list.map(w=>{ const q=P().find(x=>x.id===w.id); return (q?q.name:"?")+" wins "+fmt(w.amount); }).join(" · ")};
+  let nextDealerId=null;
+  if(P().some(p=>p.leaving)){
+    const nd=nextIdx(S.dealer, p=>!p.out && !p.leaving); nextDealerId=nd>=0?P()[nd].id:null;
+    S.left=S.left||[];
+    P().filter(p=>p.leaving).forEach(p=>{ S.left.push({...p, leaving:false, leftRound:S.round}); addLog(p.name+" left the table with "+fmt(p.chips)+" points."); });
+    S.players=P().filter(p=>!p.leaving);
+    S.dealer=Math.max(0,Math.min(S.dealer,P().length-1));
+  }
   const alive=P().filter(p=>!p.out);
   if(alive.length<=1 && S.settings.rebuys && !isLastRound()){
     S.waitRebuy=true; S.turn=-1; S.prompt=null;
@@ -597,10 +622,30 @@ function award(){
   if(alive.length<=1 || isLastRound()) Net.clearActions(S.code);
   if(alive.length<=1){ S.screen="over"; addLog((alive[0]?alive[0].name:"Nobody")+" wins the game!"); saveGameRecord(); return; }
   if(isLastRound()){ S.screen="over"; addLog("All "+S.settings.rounds+" rounds played. Game over."); saveGameRecord(); return; }
-  S.dealer=nextIdx(S.dealer, p=>!p.out);
+  S.dealer = nextDealerId!=null ? P().findIndex(p=>p.id===nextDealerId) : nextIdx(S.dealer, p=>!p.out);
   startHand();
 }
 
+function computeAwards(){
+  const all=ALL(), st=id=>(S.stats||{})[id]||{}, start=S.settings.start|0, out=[];
+  const best=(f,min)=>{ let v=-Infinity, who=[]; all.forEach(p=>{ const x=f(p); if(x==null||!(x>=min)) return; if(x>v){v=x;who=[p];} else if(x===v) who.push(p); }); return who.length?{v,who}:null; };
+  let b;
+  if(b=best(p=>st(p.id).biggest,1)) out.push({t:"Biggest pot", who:b.who, d:"Won a pot of "+fmt(b.v)});
+  if(b=best(p=>st(p.id).best,2)) out.push({t:"Hot streak", who:b.who, d:"Won "+b.v+" rounds in a row"});
+  if(b=best(p=>{ const t=st(p.id); return (t.low!=null && t.low<=start*0.5 && p.chips>t.low) ? p.chips-t.low : null; },1)) out.push({t:"Comeback of the night", who:b.who, d:"Climbed back "+fmt(b.v)+" points from their lowest"});
+  if(b=best(p=>st(p.id).allins,1)) out.push({t:"Most all-ins", who:b.who, d:b.v+" all-in"+(b.v>1?"s":"")});
+  if(b=best(p=>st(p.id).raises,1)) out.push({t:"Most aggressive", who:b.who, d:b.v===1?"1 bet or raise":b.v+" bets and raises"});
+  if(b=best(p=>{ const t=st(p.id); return t.hands>=3 ? Math.round(100*t.folds/t.hands) : null; },1)) out.push({t:"Tightest player", who:b.who, d:"Folded "+b.v+"% of rounds"});
+  return out;
+}
+function awardsHTML(compact){
+  const aw=computeAwards(); if(!aw.length) return "";
+  const nm=who=>who.map(p=>esc(p.name)).join(" & ");
+  if(compact) return `<div class="col" style="gap:6px"><span class="eyebrow">Awards</span>${aw.map(a=>`<div class="row between" style="background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px"><span><b class="gold">${a.t}</b><br><span class="muted">${a.d}</span></span><b>${nm(a.who)}</b></div>`).join("")}</div>`;
+  return `<span class="eyebrow">Awards of the night</span>
+    <div class="awards">${aw.map(a=>{ const p=a.who[0], i=ALL().indexOf(p); return `<div class="award"><span class="at">${a.t}</span>
+      <span class="row" style="gap:8px">${avatar(p,i,30)}<b style="font-size:18px">${nm(a.who)}</b></span><span class="muted small">${a.d}</span></div>`; }).join("")}</div>`;
+}
 function rebuy(i){
   const p=P()[i]; if(!p || !p.out || !S.settings.rebuys) return;
   snapshot();
@@ -613,6 +658,8 @@ function rebuy(i){
   toast(p.name+" bought back in");
 }
 const netOf = p => p.chips - (S.settings.start|0)*(1+(p.rebuys|0));
+const ALL = () => [...P(), ...(S.left||[])];
+function stOf(id){ S.stats=S.stats||{}; return S.stats[id]||(S.stats[id]={hands:0,folds:0,raises:0,allins:0,won:0,biggest:0,showdowns:0,streak:0,best:0,low:null}); }
 
 function swapSeats(i,j){
   const n=P().length; if(i===j||i<0||j<0||i>=n||j>=n) return;
@@ -685,9 +732,9 @@ function localHist(){ try{ return JSON.parse(localStorage.getItem(HIST_KEY))||[]
 function saveGameRecord(){
   if(S.histSaved || !S.players || !S.players.length) return;
   S.histSaved=true;
-  const useNet=P().some(p=>(p.rebuys|0)>0);
+  const useNet=ALL().some(p=>(p.rebuys|0)>0);
   const rec={id:S.gameId||Date.now().toString(36), at:Date.now(), rounds:S.round, start:S.settings.start, rebuysUsed:useNet,
-    players:P().map(p=>({name:p.name, chips:p.chips, rebuys:p.rebuys|0, net:netOf(p)}))};
+    players:ALL().map(p=>{ const t=(S.stats||{})[p.id]||{}; return {name:p.name, chips:p.chips, rebuys:p.rebuys|0, net:netOf(p), pots:t.won|0, biggest:t.biggest|0}; })};
   const score=p=>useNet?p.net:p.chips, top=Math.max(...rec.players.map(score));
   rec.winners=rec.players.filter(p=>score(p)===top).map(p=>p.name);
   try{ const l=localHist().filter(x=>x.id!==rec.id); l.push(rec); localStorage.setItem(HIST_KEY, JSON.stringify(l.slice(-100))); }catch(_){}
@@ -703,15 +750,16 @@ function renderHist(){
   if(h.loading) return `<h2>History and leaderboard</h2><span class="soft">Loading…</span><button class="btn-ghost btn-big" data-a="close">Close</button>`;
   const games=(h.list||[]).slice().sort((a,b)=>b.at-a.at);
   const agg={};
-  games.forEach(g=>g.players.forEach(p=>{ const k=p.name.trim().toLowerCase(); const a=agg[k]||(agg[k]={name:p.name.trim(),games:0,wins:0,net:0});
-    a.games++; a.net+=(p.net!=null?p.net:p.chips-g.start); if((g.winners||[]).includes(p.name)) a.wins++; }));
+  games.forEach(g=>g.players.forEach(p=>{ const k=p.name.trim().toLowerCase(); const a=agg[k]||(agg[k]={name:p.name.trim(),games:0,wins:0,net:0,pots:0,biggest:0});
+    a.games++; a.net+=(p.net!=null?p.net:p.chips-g.start); a.pots+=(p.pots|0); a.biggest=Math.max(a.biggest,p.biggest|0); if((g.winners||[]).includes(p.name)) a.wins++; }));
   const board=Object.values(agg).sort((a,b)=>b.net-a.net||b.wins-a.wins);
   const sign=n=>(n>0?"+":"")+fmt(n);
   return `<h2>History and leaderboard</h2>
     ${h.err?`<span class="err">Couldn't load the online history, so this shows games saved on this iPad.</span>`:""}
     ${games.length?`<span class="eyebrow">Leaderboard · ${games.length} game${games.length>1?"s":""}</span>
-    <div><div class="lb h"><span>#</span><span>Player</span><span class="n">Games</span><span class="n">Wins</span><span class="n">Net</span></div>
-      ${board.map((a,i)=>`<div class="lb"><span class="muted">${i+1}</span><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.name)}</span><span class="n">${a.games}</span><span class="n">${a.wins}</span><span class="n ${a.net>0?"gold":""}" style="font-weight:700">${sign(a.net)}</span></div>`).join("")}</div>
+    <div><div class="lb h"><span>#</span><span>Player</span><span class="n">Games</span><span class="n">Wins</span><span class="n">Pots</span><span class="n">Net</span></div>
+      ${board.map((a,i)=>`<div class="lb"><span class="muted">${i+1}</span><span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.name)}</span><span class="n">${a.games}</span><span class="n">${a.wins}</span><span class="n">${a.pots}</span><span class="n ${a.net>0?"gold":""}" style="font-weight:700">${sign(a.net)}</span></div>`).join("")}</div>
+    <span class="small muted">Wins are games won. Pots are rounds won across all games.</span>
     <span class="small muted">Net is points finished with minus points bought in (starting points and any rebuys), added up over every game.</span>
     <span class="eyebrow" style="margin-top:6px">Recent games</span>
     <div class="col" style="gap:0">${games.slice(0,12).map(g=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line);font-size:14px">
@@ -776,6 +824,7 @@ function hostApply(a){
   if(ui.replaced) return;
   if(a && a.t==="react"){ hostReact(a); return; }
   if(a && a.t==="seat"){ hostSeat(a); return; }
+  if(S.brk) return;
   if(!a || S.screen!=="game" || S.turn<0 || S.prompt || S.result) return;
   if(a.at && Math.abs(Date.now()-a.at)>120000) return;
   const p=P()[S.turn]; if(!p || p.id!==a.pid) return;
@@ -880,7 +929,8 @@ function tmrText(base){
   return left>0 ? Math.floor(left/60)+":"+String(left%60).padStart(2,"0") : "Time's up";
 }
 setInterval(()=>{
-  const T=(S.settings&&S.settings.timer)|0; if(!T) return;
+  document.querySelectorAll(".brk").forEach(el=>{ el.textContent=brkText(+el.dataset.end); });
+  const T=(S.settings&&S.settings.timer)|0; if(!T || S.brk) return;
   document.querySelectorAll(".tmr").forEach(el=>{
     const base=+el.dataset.base, left=Math.ceil(T-(Date.now()-base)/1000);
     el.textContent=tmrText(base); el.classList.toggle("low", left<=10);
@@ -920,14 +970,20 @@ function renderGame(){
           <span class="nm" style="${p.folded?"text-decoration:line-through":""}">${esc(p.name)}</span>
           <span class="stt">${statusOf(p,i)||"&nbsp;"}</span>
         </div>${conn}
-        ${turn&&S.settings.timer?`<span class="small" style="margin-top:2px">Time left <span class="tmr" data-base="${S.turnAt||Date.now()}">${tmrText(S.turnAt||Date.now())}</span></span>`:""}
-        ${turn?`<button class="actfor" data-a="actfor">Act for ${esc(p.name)}</button>`:""}
+        ${p.leaving?`<span class="small" style="color:#F4B4A8;font-weight:700">Leaving after this round</span>`:""}
+        ${turn&&S.settings.timer&&!S.brk?`<span class="small" style="margin-top:2px">Time left <span class="tmr" data-base="${S.turnAt||Date.now()}">${tmrText(S.turnAt||Date.now())}</span></span>`:""}
+        ${turn&&!S.brk?`<button class="actfor" data-a="actfor">Act for ${esc(p.name)}</button>`:""}
         ${p.out&&S.settings.rebuys?`<button class="rebuy" data-a="rebuy" data-i="${i}">Rebuy ${fmt(S.settings.start)}</button>`:""}
         ${(p.rebuys|0)>0?`<span class="small muted">${p.rebuys} rebuy${p.rebuys>1?"s":""}</span>`:""}
       </div>${p.bet>0&&S.stage<SHOW?`<div class="betchip ${fly?"fly":""}" style="left:${(50+27*cx).toFixed(2)}%;top:${(50+24*cy).toFixed(2)}%;--sx:${x.toFixed(2)}%;--sy:${y.toFixed(2)}%;border-color:${colorOf(p,i)}" aria-label="${esc(p.name)} bet ${fmt(p.bet)}">${fmt(p.bet)}</div>`:""}`;
   }).join("");
   let center;
-  if(S.waitRebuy){
+  if(S.brk){
+    const end=S.brk.k+S.brk.mins*60000;
+    center=`<span class="potlbl">On a break</span><span class="potnum brk" data-end="${end}">${brkText(end)}</span>
+      <span class="potsub">Back soon. Play is paused on every phone.</span>
+      <div class="row" style="gap:10px;margin-top:10px;justify-content:center"><button class="btn-gold" data-a="breakend">Resume the game</button></div>`;
+  } else if(S.waitRebuy){
     const left=P().filter(p=>!p.out);
     center=`<span class="potlbl">Game paused</span><span class="potsub" style="font-size:26px">Only ${left[0]?esc(left[0].name):"nobody"} has points left</span>
       <span class="potmeta">Tap <b>Rebuy</b> on a player's seat to bring them back, or end the game.</span>
@@ -1040,16 +1096,17 @@ function minRaiseTarget(p){
 }
 
 function renderOver(){
-  const useNet=P().some(p=>(p.rebuys|0)>0), score=p=>useNet?netOf(p):p.chips;
-  const ranked=P().slice().sort((a,b)=>score(b)-score(a));
+  const useNet=ALL().some(p=>(p.rebuys|0)>0), score=p=>useNet?netOf(p):p.chips;
+  const ranked=ALL().slice().sort((a,b)=>score(b)-score(a));
   const top=score(ranked[0]), winners=ranked.filter(p=>score(p)===top);
   const title = winners.length>1 ? "Tie: "+winners.map(p=>esc(p.name)).join(" & ") : esc(ranked[0].name)+" wins";
   return `
   <div class="col" style="gap:4px"><span class="eyebrow">Game over · ${S.round} round${S.round===1?"":"s"} played</span><h1>${title}</h1></div>
-  <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line);font-size:18px"><span><strong>${i+1}.</strong> ${esc(p.name)}${(p.rebuys|0)?` <span class="small muted">(${p.rebuys} rebuy${p.rebuys>1?"s":""})</span>`:""}</span>
+  <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line);font-size:18px"><span><strong>${i+1}.</strong> ${esc(p.name)}${(p.rebuys|0)?` <span class="small muted">(${p.rebuys} rebuy${p.rebuys>1?"s":""})</span>`:""}${p.leftRound?` <span class="small muted">(left after round ${p.leftRound})</span>`:""}</span>
     <span class="col" style="gap:0;align-items:flex-end"><strong class="${score(p)===top?"gold":""}">${fmt(p.chips)}</strong>${useNet?`<span class="small muted">${netOf(p)>=0?"+":""}${fmt(netOf(p))} net</span>`:""}</span></div>`).join("")}</div>
   ${useNet?`<span class="small muted">Ranked by net result: final points minus everything bought in.</span>`:""}
-  <div class="grid2"><button class="btn-ghost" data-a="hist">History and leaderboard</button><button class="btn-ghost" data-a="sheet" data-s="log">View game log</button></div>
+  ${awardsHTML(false)}
+  <div class="grid2"><button class="btn-ghost" data-a="sheet" data-s="stats">Player stats</button><button class="btn-ghost" data-a="hist">History and leaderboard</button><button class="btn-ghost" data-a="sheet" data-s="log">View game log</button></div>
   <button class="btn-gold btn-big" data-a="newgame">New game</button>`;
 }
 
@@ -1063,6 +1120,9 @@ function renderLayer(){
   if(s.type==="opts") return wrap(renderOpts());
   if(s.type==="hist") return wrap(renderHist());
   if(s.type==="take") return wrap(renderTakeover());
+  if(s.type==="stats") return wrap(renderStats());
+  if(s.type==="brk") return wrap(renderBreakPick());
+  if(s.type==="edit") return wrap(renderEdit());
   if(s.type==="menu") return wrap(renderMenu());
   if(s.type==="log") return wrap(renderLog());
   if(s.type==="ante") return wrap(renderAnteEdit());
@@ -1203,6 +1263,9 @@ function renderAction(t){
 function renderMenu(){
   return `<h2>Menu</h2>
     <div class="col">
+      <button class="menu-item" data-a="sheet" data-s="stats">Player stats</button>
+      ${S.screen==="game"?`<button class="menu-item" data-a="sheet" data-s="brk">${S.brk?"On a break":"Take a break"}</button>`:""}
+      ${S.screen==="game"?`<button class="menu-item" data-a="editopen">Edit players (names, points, leaving)</button>`:""}
       <button class="menu-item" data-a="hist">History and leaderboard</button>
       <button class="menu-item" data-a="sheet" data-s="log">Game log</button>
       <button class="menu-item" data-a="sheet" data-s="ante">Change pot money (now ${fmt(S.settings.ante)})</button>
@@ -1227,6 +1290,36 @@ function renderReplaced(){
     <div class="card"><span class="soft">Another iPad or phone took over table ${esc(S.code||"")}, so this device stopped running it. That way the two don't clash. The game carries on there.</span></div>
     <button class="btn-gold btn-big" data-a="takeback">Take it back to this device</button>
     <button class="btn-ghost btn-big" data-a="leavetable">Start a new table on this device</button>`;
+}
+function renderStats(){
+  const all=ALL(), st=id=>(S.stats||{})[id]||{};
+  return `<h2>Player stats</h2>
+    <div><div class="stg h"><span>Player</span><span class="n">Rounds</span><span class="n">Won</span><span class="n">Folds</span><span class="n">All-ins</span><span class="n">Biggest</span></div>
+    ${all.map((p,i)=>{ const t=st(p.id); return `<div class="stg"><span class="row" style="gap:8px;min-width:0">${avatar(p,i,24)}<span style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span></span>
+      <span class="n">${t.hands|0}</span><span class="n">${t.won|0}</span><span class="n">${t.hands?Math.round(100*(t.folds|0)/t.hands)+"%":"–"}</span><span class="n">${t.allins|0}</span><span class="n gold">${t.biggest?fmt(t.biggest):"–"}</span></div>`; }).join("")}</div>
+    <span class="small muted">Rounds counts every round a player was dealt into. Folds shows how often they folded. Biggest is the largest pot they won.</span>
+    <button class="btn-gold btn-big" data-a="close">Done</button>`;
+}
+
+/* ---- break ---- */
+function renderBreakPick(){
+  return `<h2>Take a break</h2>
+    <span class="soft" style="font-size:14px">Play pauses on the iPad and every phone, with a countdown. The turn timer starts again when you resume.</span>
+    <div class="grid2">${[5,10,15,20].map(m=>`<button class="btn-gold btn-big" data-a="breakgo" data-m="${m}">${m} minutes</button>`).join("")}</div>
+    <button class="btn-ghost btn-big" data-a="close">Cancel</button>`;
+}
+function brkText(end){ const left=Math.ceil((end-Date.now())/1000); return left>0 ? Math.floor(left/60)+":"+String(left%60).padStart(2,"0") : "Time's up"; }
+
+/* ---- edit players ---- */
+function renderEdit(){
+  const ed=ui.edit||{};
+  return `<h2>Edit players</h2>
+    <span class="soft" style="font-size:14px">Change a name, fix someone's points, or mark a player who's leaving. A leaving player finishes this round, then leaves the table and keeps their place in the final standings. Point fixes are noted in the game log.</span>
+    <div class="col" style="gap:8px">${P().map((p,i)=>{ const d=ed[p.id]||{}; return `<div class="edr">${avatar(p,i,30)}
+      <input data-in="ename" data-i="${p.id}" value="${esc(d.name!=null?d.name:p.name)}" maxlength="20" aria-label="Name">
+      <input data-in="epts" data-i="${p.id}" type="number" inputmode="numeric" min="0" value="${d.chips!=null?d.chips:p.chips}" aria-label="${esc(p.name)}'s points">
+      <button class="leavebtn ${(d.leaving!=null?d.leaving:p.leaving)?"on":""}" data-a="eleave" data-i="${p.id}">${(d.leaving!=null?d.leaving:p.leaving)?"Leaving":"Leave"}</button></div>`; }).join("")}</div>
+    <div class="grid2"><button class="btn-ghost btn-big" data-a="close">Cancel</button><button class="btn-gold btn-big" data-a="esave">Save changes</button></div>`;
 }
 function renderTakeover(){
   const t=ui.take||{};
@@ -1355,7 +1448,9 @@ function renderPhone(){
   if(!S.players || !S.players.length || S.screen==="setup") return `${phTop("Waiting for the table")}
     <div class="banner wait">Connected to table ${esc(PH.code)}. The game hasn't started yet. This screen updates by itself.</div>
     <div style="margin-top:auto"></div><button class="linkbtn" data-a="pchange">Use a different table code</button>`;
-  const me = PH.pid!=null ? P().find(p=>p.id===PH.pid) : null;
+  let me = PH.pid!=null ? P().find(p=>p.id===PH.pid) : null;
+  if(!me && PH.pid!=null && S.screen==="over") me=(S.left||[]).find(p=>p.id===PH.pid)||null;
+  if(!me && PH.pid!=null && (S.left||[]).some(p=>p.id===PH.pid)) return `${phTop("You left the table")}<div class="banner wait">You left with ${fmt((S.left||[]).find(p=>p.id===PH.pid).chips)} points. Your result is kept in the final standings.</div>`;
   if(!me) return renderPhoneJoin();
   if(S.screen==="over") return renderPhoneOver(me);
   if(PH.seatPick) return renderSeatPick(me);
@@ -1379,16 +1474,19 @@ function renderPhoneJoin(){
     <button class="linkbtn" data-a="pchange">Use a different table code</button>`;
 }
 function renderPhoneOver(me){
-  const useNet=P().some(p=>(p.rebuys|0)>0), score=p=>useNet?netOf(p):p.chips;
-  const ranked=P().slice().sort((a,b)=>score(b)-score(a)), top=score(ranked[0]);
+  const useNet=ALL().some(p=>(p.rebuys|0)>0), score=p=>useNet?netOf(p):p.chips;
+  const ranked=ALL().slice().sort((a,b)=>score(b)-score(a)), top=score(ranked[0]);
   return `${phTop("Game over")}
     <div class="pme"><span class="eyebrow">Your final points</span><span class="big gold">${fmt(me.chips)}</span><span style="font-weight:700">${esc(me.name)} · ${ranked.indexOf(me)+1}${["st","nd","rd"][ranked.indexOf(me)]||"th"} place</span></div>
-    <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${i+1}. ${esc(p.name)}</span><strong class="${score(p)===top?"gold":""}">${fmt(p.chips)}${useNet?` <span class="small muted">(${netOf(p)>=0?"+":""}${fmt(netOf(p))})</span>`:""}</strong></div>`).join("")}</div>`;
+    <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${i+1}. ${esc(p.name)}</span><strong class="${score(p)===top?"gold":""}">${fmt(p.chips)}${useNet?` <span class="small muted">(${netOf(p)>=0?"+":""}${fmt(netOf(p))})</span>`:""}</strong></div>`).join("")}</div>
+    <div style="overflow:auto">${awardsHTML(true)}</div>`;
 }
 function renderPhoneCtl(me){
   const mine=myTurn(), toCall=Math.max(0,S.curBet-me.bet);
   let banner;
-  if(S.waitRebuy) banner=`<div class="banner wait">Game paused: only one player has points left. The dealer can rebuy players on the iPad.</div>`;
+  if(S.brk){ if(PH.brkKey!==S.brk.k){ PH.brkKey=S.brk.k; PH.brkLocal=Date.now(); } }
+  if(S.brk) banner=`<div class="banner go">Break · back in <span class="brk" data-end="${PH.brkLocal+S.brk.mins*60000}">${brkText(PH.brkLocal+S.brk.mins*60000)}</span></div>`;
+  else if(S.waitRebuy) banner=`<div class="banner wait">Game paused: only one player has points left. The dealer can rebuy players on the iPad.</div>`;
   else if(me.out) banner=`<div class="banner wait">You're out of points.${S.settings.rebuys?" Ask the dealer to tap Rebuy on your seat.":""}</div>`;
   else if(S.prompt && P()[S.dealer]===me) banner=`<div class="banner go">You're the dealer: deal the cards</div>`;
   else if(S.prompt) banner=`<div class="banner wait">${esc(P()[S.dealer].name)} is dealing. Betting starts soon.</div>`;
@@ -1399,11 +1497,11 @@ function renderPhoneCtl(me){
   else if(me.folded) banner=`<div class="banner wait">You folded. Sit tight until the next round.</div>`;
   else if(S.turn>=0) banner=`<div class="banner wait">Waiting for <b style="color:var(--text)">${esc(P()[S.turn].name)}</b> to play${S.settings.timer?` · <span class="tmr" data-base="${PH.turnLocal||Date.now()}">${tmrText(PH.turnLocal||Date.now())}</span>`:""}</div>`;
   else banner=`<div class="banner wait">Waiting for the table</div>`;
-  const status = me.out?"Out of points":me.waiting?"Joins next round":me.folded?"Folded":me.allIn?"All-in":(me.bet>0?"You're in with "+fmt(me.bet):"");
+  const status = me.leaving?"Leaving after this round":me.out?"Out of points":me.waiting?"Joins next round":me.folded?"Folded":me.allIn?"All-in":(me.bet>0?"You're in with "+fmt(me.bet):"");
   let bottom;
   if(mine && ui.sheet && ui.sheet.type==="action") bottom=`<div class="col" style="gap:12px;margin-top:auto">${renderAction(ui.sheet.t)}</div>`;
   else {
-    const live=mine && canAct(me) && !PH.pending && PH.tableOn, minT=minRaiseTarget(me), maxT=me.bet+me.chips, canRaise=live && maxT>=minT && maxT>S.curBet, dis=live?"":"disabled";
+    const live=mine && canAct(me) && !PH.pending && PH.tableOn && !S.brk, minT=minRaiseTarget(me), maxT=me.bet+me.chips, canRaise=live && maxT>=minT && maxT>S.curBet, dis=live?"":"disabled";
     bottom=`<div class="pbtns">
       <button class="btn-red" data-a="ask" data-t="fold" ${dis}>Fold</button>
       ${toCall<=0||!mine?`<button class="btn-light" data-a="ask" data-t="check" ${live&&toCall<=0?"":"disabled"}>${mine?"Check":"Check / Call"}</button>`:`<button class="btn-light" data-a="ask" data-t="call" ${dis}>Call ${fmt(Math.min(toCall,me.chips))}</button>`}
@@ -1500,6 +1598,20 @@ document.addEventListener("click", e=>{
     }
     case "rebuy": rebuy(i); commit(); break;
     case "hist": openHistory(); break;
+    case "breakgo": { snapshot(); S.brk={k:Date.now(), mins:+el.dataset.m}; addLog("Break for "+el.dataset.m+" minutes."); ui.sheet=null; toast("Break started"); commit(); break; }
+    case "breakend": { snapshot(); S.brk=null; if(S.turn>=0) S.turnAt=Date.now(); addLog("Break over."); toast("Back to the game"); commit(); break; }
+    case "editopen": ui.edit={}; ui.sheet={type:"edit"}; render(); break;
+    case "eleave": { const id=+el.dataset.i, p=P().find(q=>q.id===id); ui.edit=ui.edit||{}; const d=ui.edit[id]||(ui.edit[id]={}); d.leaving=!(d.leaving!=null?d.leaving:p.leaving); render(); break; }
+    case "esave": {
+      snapshot(); let changed=0; const ed=ui.edit||{};
+      P().forEach(p=>{ const d=ed[p.id]; if(!d) return;
+        if(d.name!=null){ const nm=d.name.trim()||p.name; if(nm!==p.name){ addLog(p.name+" is now called "+nm+"."); p.name=nm; changed++; } }
+        if(d.chips!=null){ const c=Math.max(0,Math.floor(+d.chips)); if(Number.isFinite(c) && c!==p.chips){ addLog("Dealer changed "+p.name+"'s points from "+fmt(p.chips)+" to "+fmt(c)+"."); p.chips=c; if(c>0&&p.out){ p.out=false; p.waiting=true; } changed++; } }
+        if(d.leaving!=null && !!d.leaving!==!!p.leaving){ p.leaving=!!d.leaving; addLog(p.name+(p.leaving?" will leave after this round.":" is staying.")); changed++; }
+      });
+      if(!changed) undoStack.pop();
+      ui.sheet=null; ui.edit=null; if(changed) toast("Players updated"); commit(); break;
+    }
     case "take": ui.take={}; ui.sheet={type:"take"}; render(); break;
     case "dotake": {
       const code=cleanCode((document.getElementById("tkc")||{}).value);
@@ -1614,6 +1726,7 @@ document.addEventListener("input", e=>{
   if(k==="blinds"||k==="rebuys"){ S.settings[k]=el.checked; save(); render(); return; }
   if(k==="timer"){ S.settings.timer=+el.value|0; save(); if(ROLE==="table"&&S.screen==="game") commit(); return; }
   if(k==="start"||k==="ante"||k==="minRaise"||k==="rounds"||k==="sb"||k==="bb"){ S.settings[k]=Math.floor(+el.value); save(); return; }
+  if(k==="ename"||k==="epts"){ ui.edit=ui.edit||{}; const d=ui.edit[+el.dataset.i]||(ui.edit[+el.dataset.i]={}); if(k==="ename") d.name=el.value; else d.chips=el.value; return; }
   if(k==="slide"){ if(+el.value>=94 && !PH.pending){ el.disabled=true; phoneSend(el.dataset.t); } return; }
   if(k==="raiseTo"){ ui.raiseTo=Math.floor(+el.value); ui.formError=""; }
 });
