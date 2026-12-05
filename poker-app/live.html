@@ -127,7 +127,7 @@
   .ticker.fold{border-color:#6B3A33;color:#F4B4A8} .ticker.win{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
   @keyframes tick{0%{opacity:0;transform:translate(-50%,-50%) scale(.85)}8%{opacity:1;transform:translate(-50%,-50%) scale(1.04)}14%{transform:translate(-50%,-50%) scale(1)}85%{opacity:1}100%{opacity:0}}
   @media (prefers-reduced-motion:reduce){.ticker{animation:none}}
-  .plist{display:flex;flex-direction:column;gap:4px;max-height:176px;overflow:auto;background:var(--card);border-radius:14px;padding:8px}
+  .plist{display:flex;flex-direction:column;gap:4px;max-height:150px;overflow:auto;background:var(--card);border-radius:14px;padding:8px}
   .prow{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:10px;font-size:14px}
   .prow.turn{background:rgba(227,181,79,.14);outline:1px solid rgba(227,181,79,.5)}
   .prow.dim{opacity:.5} .prow.me .pn{font-weight:800}
@@ -135,6 +135,24 @@
   .prow .ps{font-size:12px;color:var(--muted);white-space:nowrap}
   .prow .pc{min-width:54px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
   .lastmove{font-size:13px;color:var(--muted);text-align:center;margin-top:-6px}
+  .slidewrap{position:relative;height:64px}
+  .slide{-webkit-appearance:none;appearance:none;width:100%;height:64px;border-radius:16px;background:#1C1608;border:1.5px solid var(--gold);padding:0;margin:0;font-size:0}
+  .slide::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:72px;height:58px;border-radius:13px;background:var(--gold);border:none;box-shadow:0 4px 12px rgba(0,0,0,.45);cursor:grab}
+  .slide::-moz-range-thumb{width:72px;height:58px;border-radius:13px;background:var(--gold);border:none}
+  .slidelbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font-weight:800;color:var(--gold);font-size:17px;padding-left:60px}
+  .reacts{display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none}
+  .reacts::-webkit-scrollbar{display:none}
+  .rx{flex:none;min-height:38px;border-radius:999px;background:var(--card2);border:1px solid var(--line2);color:var(--text);font-size:14px;font-weight:700;padding:0 14px}
+  .bubble{position:absolute;left:50%;bottom:calc(100% + 12px);transform:translateX(-50%);background:#F7F1E1;color:#14231C;font-weight:800;font-size:17px;border-radius:16px;padding:8px 16px;white-space:nowrap;box-shadow:0 8px 22px rgba(0,0,0,.45);z-index:7;pointer-events:none;animation:bubbleIn 3.5s ease both}
+  .bubble::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:9px solid transparent;border-top-color:#F7F1E1}
+  @keyframes bubbleIn{0%{opacity:0;transform:translate(-50%,8px) scale(.8)}10%{opacity:1;transform:translate(-50%,0) scale(1.05)}16%{transform:translate(-50%,0) scale(1)}85%{opacity:1}100%{opacity:0}}
+  @media (prefers-reduced-motion:reduce){.bubble{animation:none}}
+  .mini{position:relative;width:100%;height:min(62vh,430px)}
+  .mini .felt2{position:absolute;inset:16% 22%;border-radius:50%;background:radial-gradient(ellipse at 50% 40%,#2C7D54,#164832);border:8px solid #5A3A22}
+  .mseat{position:absolute;transform:translate(-50%,-50%);width:84px;min-height:60px;display:flex;flex-direction:column;align-items:center;gap:3px;background:#0E2219;border:2px solid var(--line2);border-radius:14px;padding:6px 4px;color:var(--text);font-size:12px;font-weight:700}
+  .mseat .mn{max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mseat.mine{border-color:var(--gold);background:#2A3E22}
+  .mseat.sel{border-color:#7FD1A8;box-shadow:0 0 0 4px rgba(127,209,168,.3)}
   .conn{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted);margin-top:3px;white-space:nowrap}
   .dot{width:8px;height:8px;border-radius:50%;background:#6FD39C;flex:none}
   .dot.off{background:#6B7F75} .dot.none{background:transparent;border:1.5px solid #6B7F75}
@@ -642,6 +660,26 @@ function renderNow(){
 }
 function commit(){ save(); render(); if(ROLE==="table") publish(); }
 const REDUCED = (()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(_){ return false; } })();
+const REACTS=["Nice hand!","Bluff!","Good luck","Ouch","Your turn!","Haha"];
+function bubbleHTML(p){
+  const r=(ui.reacts||{})[p.id]; if(!r) return "";
+  const age=Date.now()-r.k; if(age<0||age>=3500) return "";
+  return `<div class="bubble" role="status" style="animation-delay:-${age}ms">${esc(r.text)}</div>`;
+}
+function hostReact(a){
+  if(NI.claims[a.pid]!==a.cid) return;
+  const text=REACTS[a.k|0]; if(!text) return;
+  ui.reacts=ui.reacts||{}; const prev=ui.reacts[a.pid];
+  if(prev && Date.now()-prev.k<2500) return;
+  ui.reacts[a.pid]={k:Date.now(), text};
+  if(!drag.active) render(); setTimeout(()=>{ if(!drag.active) render(); },3600);
+}
+function hostSeat(a){
+  if(NI.claims[a.pid]!==a.cid || !S.prompt || S.screen!=="game") return;
+  const i=P().findIndex(p=>p.id===a.pid), j=P().findIndex(p=>p.id===a.to);
+  if(i<0||j<0||i===j) return;
+  swapSeats(i,j); commit();
+}
 const HIST_KEY="poker-live-history";
 function localHist(){ try{ return JSON.parse(localStorage.getItem(HIST_KEY))||[]; }catch(_){ return []; } }
 function saveGameRecord(){
@@ -736,6 +774,8 @@ async function takeOver(code){
 }
 function hostApply(a){
   if(ui.replaced) return;
+  if(a && a.t==="react"){ hostReact(a); return; }
+  if(a && a.t==="seat"){ hostSeat(a); return; }
   if(!a || S.screen!=="game" || S.turn<0 || S.prompt || S.result) return;
   if(a.at && Math.abs(Date.now()-a.at)>120000) return;
   const p=P()[S.turn]; if(!p || p.id!==a.pid) return;
@@ -868,13 +908,13 @@ function renderGame(){
     const pickable=!!(pk && pk.elig.includes(i) && R.type!=="fold"), isWin=!!(pk && pk.winners.includes(i)), anyWin=R && R.pots.some(pt=>pt.winners.includes(i));
     const conn = p.out ? "" : `<span class="conn"><span class="dot ${on?"":(claimed?"off":"none")}"></span>${on?"Phone connected":(claimed?"Phone offline":"Not joined yet")}</span>`;
     if(R) return `<div class="lseat ${pickable?"pickable":""} ${isWin||(R.type==="fold"&&anyWin)?"winner":""} ${!pickable&&!anyWin?"dim":""}" data-seat="${i}" ${pickable?`data-a="seatwin" data-i="${i}" role="button" aria-pressed="${isWin}"`:""} style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">
-        ${avatar(p,i,34)}${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
+        ${avatar(p,i,34)}${bubbleHTML(p)}${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
         <div class="head" data-seat="${i}"><span class="pt">${fmt(p.chips)}</span><span class="nm">${esc(p.name)}</span>
         <span class="stt">${isWin||(R.type==="fold"&&anyWin)?"★ Winner":(pickable?"Tap if they won":(p.folded?"Folded":"&nbsp;"))}</span></div>
       </div>`;
     const prevBet=(ui.prevBets||{})[p.id]||0, fly=ui.prevBets && p.bet>prevBet && !REDUCED;
     return `<div class="lseat ${turn?"turn":""} ${dim?"dim":""}" data-seat="${i}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">
-        ${avatar(p,i,34)}${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
+        ${avatar(p,i,34)}${bubbleHTML(p)}${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
         <div class="head" data-seat="${i}" aria-label="${esc(p.name)}, ${fmt(p.chips)} points. Hold and drag to swap seats.">
           <span class="pt">${fmt(p.chips)}</span>
           <span class="nm" style="${p.folded?"text-decoration:line-through":""}">${esc(p.name)}</span>
@@ -1151,10 +1191,13 @@ function renderAction(t){
       </div>
     </div>
     ${ui.formError?`<div class="err" role="alert">${esc(ui.formError)}</div>`:""}
+    ${ROLE==="phone" && t!=="fold" && t!=="check" && after===0 ? `
+    <div class="slidewrap"><input type="range" class="slide" min="0" max="100" value="0" data-in="slide" data-t="${t}" aria-label="Slide all the way to confirm going all-in"><span class="slidelbl">Slide to go all-in</span></div>
+    <button class="btn-ghost btn-big" data-a="close">Cancel</button>` : `
     <div class="grid2">
       <button class="btn-ghost btn-big" data-a="close">Cancel</button>
       <button class="btn-gold btn-big" data-a="go" data-t="${t}">Go</button>
-    </div>`;
+    </div>`}`;
 }
 
 function renderMenu(){
@@ -1315,6 +1358,7 @@ function renderPhone(){
   const me = PH.pid!=null ? P().find(p=>p.id===PH.pid) : null;
   if(!me) return renderPhoneJoin();
   if(S.screen==="over") return renderPhoneOver(me);
+  if(PH.seatPick) return renderSeatPick(me);
   return renderPhoneCtl(me);
 }
 function renderPhoneJoin(){
@@ -1346,7 +1390,8 @@ function renderPhoneCtl(me){
   let banner;
   if(S.waitRebuy) banner=`<div class="banner wait">Game paused: only one player has points left. The dealer can rebuy players on the iPad.</div>`;
   else if(me.out) banner=`<div class="banner wait">You're out of points.${S.settings.rebuys?" Ask the dealer to tap Rebuy on your seat.":""}</div>`;
-  else if(S.prompt) banner=`<div class="banner wait">The dealer is dealing. Betting starts soon.</div>`;
+  else if(S.prompt && P()[S.dealer]===me) banner=`<div class="banner go">You're the dealer: deal the cards</div>`;
+  else if(S.prompt) banner=`<div class="banner wait">${esc(P()[S.dealer].name)} is dealing. Betting starts soon.</div>`;
   else if(S.result) banner=`<div class="banner wait">Showdown: the dealer is giving out the pot.</div>`;
   else if(mine) banner=`<div class="banner go">It's your turn${S.settings.timer?` · <span class="tmr" data-base="${PH.turnLocal||Date.now()}">${tmrText(PH.turnLocal||Date.now())}</span>`:""}</div>`;
   else if(me.waiting) banner=`<div class="banner wait">You join from the next round.</div>`;
@@ -1372,13 +1417,26 @@ function renderPhoneCtl(me){
     ${PH.won && Date.now()<PH.won.until ? `<div class="banner win">You won ${fmt(PH.won.amount)}!</div>`:""}
     <div class="pme"><span class="eyebrow">Your points</span><span class="big ${mine?"gold":""}">${fmt(me.chips)}</span><span class="row" style="justify-content:center;gap:8px">${avatar(me,P().indexOf(me),28)}<span style="font-size:20px;font-weight:700">${esc(me.name)}</span></span>${status?`<span class="small muted" style="margin-top:4px">${status}</span>`:""}</div>
     ${S.lastAction&&S.lastAction.text&&!S.prompt?`<div class="lastmove">Last move: ${esc(S.lastAction.text)}</div>`:""}
+    ${!S.prompt && !me.out && nextIdx(S.dealer,q=>!q.out)===P().indexOf(me)?`<div class="lastmove gold" style="font-weight:700">You deal next round</div>`:""}
     <div class="pstats"><div><span class="k">Pot</span><span class="v gold">${fmt(pot())}</span></div>
       <div><span class="k">${mine?"To call":"Current bet"}</span><span class="v">${fmt(mine?toCall:S.curBet)}</span></div>
       <div><span class="k">Your bet</span><span class="v">${fmt(me.bet)}</span></div></div>
     ${ui.sheet?"":phoneList(me)}
+    ${ui.sheet?"":`<div class="reacts" aria-label="Send a reaction to the table">${REACTS.map((r,k)=>`<button class="rx" data-a="preact" data-k="${k}">${esc(r)}</button>`).join("")}</div>`}
     ${PH.err?`<div class="err" role="alert">${esc(PH.err)}</div>`:""}
     ${bottom}
-    ${ui.sheet?"":`<button class="linkbtn" data-a="pleave">Not ${esc(me.name)}? Leave this seat</button>`}`;
+    ${ui.sheet?"":`<div class="row" style="justify-content:center;gap:14px"><button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Not ${esc(me.name)}? Leave this seat</button></div>`}`;
+}
+function renderSeatPick(me){
+  const n=P().length, can=!!S.prompt && S.screen==="game", sel=PH.seatSel!=null?P().find(p=>p.id===PH.seatSel):null;
+  const seats=P().map((p,i)=>{ const a=Math.PI/2+i*2*Math.PI/n, x=50+40*Math.cos(a), y=50+42*Math.sin(a);
+    return `<button class="mseat ${p.id===me.id?"mine":""} ${sel&&sel.id===p.id?"sel":""}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" data-a="pseatsel" data-i="${p.id}" ${!can||p.id===me.id?"disabled":""} aria-label="${esc(p.name)}'s seat">
+      ${avatar(p,i,26)}<span class="mn">${esc(p.name)}${p.id===me.id?" (you)":""}</span></button>`; }).join("");
+  return `${phTop("Pick your seat")}
+    <span class="soft" style="font-size:14px">${can?"Tap the seat where you're really sitting. You swap places with whoever is there. The bottom of this drawing is the bottom edge of the iPad screen.":"You can change seats between rounds, while the dealer is dealing."}</span>
+    <div class="mini"><div class="felt2"></div>${seats}</div>
+    ${sel?`<div class="grid2"><button class="btn-ghost btn-big" data-a="pseatsel" data-i="-1">Cancel</button><button class="btn-gold btn-big" data-a="pseatgo">Swap with ${esc(sel.name)}</button></div>`
+         :`<button class="btn-ghost btn-big" data-a="pseatclose">Done</button>`}`;
 }
 function phoneList(me){
   const rows=P().map((p,i)=>{
@@ -1416,6 +1474,13 @@ document.addEventListener("click", e=>{
           else PH.claimErr="Someone else just took that seat. Pick your own name.";
           render(); }).catch(()=>{ PH.claimErr="Couldn't join. Check your connection and try again."; render(); });
         return; }
+      case "preact": { const now=Date.now(); if(PH.rxAt && now-PH.rxAt<3000){ toast("Wait a moment before the next reaction"); return; }
+        PH.rxAt=now; Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"react", k:+el.dataset.k, at:now}).catch(()=>{}); toast("Sent: "+REACTS[+el.dataset.k]); return; }
+      case "pseatopen": PH.seatPick=true; PH.seatSel=null; render(); return;
+      case "pseatclose": PH.seatPick=false; PH.seatSel=null; render(); return;
+      case "pseatsel": { const v=+el.dataset.i; PH.seatSel=v<0?null:v; render(); return; }
+      case "pseatgo": { if(PH.seatSel==null) return; const to=PH.seatSel; Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"seat", to, at:Date.now()}).catch(()=>{});
+        PH.seatSel=null; PH.seatPick=false; toast("Seat change sent to the table"); render(); return; }
       case "psound": PH.sound=!PH.sound; phSave(); if(PH.sound){ Snd.unlock(); Snd.chime(); } render(); return;
       case "pleave": Net.release(PH.code,PH.pid,PH.cid); PH.pid=null; phSave(); Net.presence(PH.code,PH.cid,null); render(); return;
       case "ask": if(!myTurn()||PH.pending) return; ui.sheet={type:"action", t:el.dataset.t}; ui.raiseTo=0; ui.formError=""; PH.err=""; render(); return;
@@ -1549,9 +1614,11 @@ document.addEventListener("input", e=>{
   if(k==="blinds"||k==="rebuys"){ S.settings[k]=el.checked; save(); render(); return; }
   if(k==="timer"){ S.settings.timer=+el.value|0; save(); if(ROLE==="table"&&S.screen==="game") commit(); return; }
   if(k==="start"||k==="ante"||k==="minRaise"||k==="rounds"||k==="sb"||k==="bb"){ S.settings[k]=Math.floor(+el.value); save(); return; }
+  if(k==="slide"){ if(+el.value>=94 && !PH.pending){ el.disabled=true; phoneSend(el.dataset.t); } return; }
   if(k==="raiseTo"){ ui.raiseTo=Math.floor(+el.value); ui.formError=""; }
 });
 document.addEventListener("change", e=>{
+  if(e.target.dataset.in==="slide" && +e.target.value<94){ e.target.value=0; return; }
   if(e.target.dataset.in==="raiseTo") setTimeout(()=>{ if(ui.sheet && ui.sheet.t==="raise") render(); },0);
 });
 
