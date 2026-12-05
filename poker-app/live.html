@@ -940,6 +940,58 @@ function tgAct(type, d){
   }
   return "Unknown move";
 }
+/* ---- auto-move when the turn timer runs out (host only) ---- */
+function autoMove(){
+  const p=P()[S.turn]; if(!p) return;
+  const m=CARDMODE();
+  if(m==="tongits" && S.tg){
+    const f=S.tg.fight;
+    if(f){ P().filter(q=>q.id!==f.caller && S.hands[q.id] && !f.resp[q.id]).forEach(q=>{ addLog(q.name+"'s time ran out."); tgResp(q.id,"fold"); }); return; }
+    addLog(p.name+"'s time ran out.");
+    if(S.tg.phase==="draw" && tgAct("draw")) return;
+    const h=S.hands[p.id]||[], c=h.slice().sort((a,b)=>tgPts(b)-tgPts(a))[0]; if(c) tgAct("disc",{cards:[c]}); return;
+  }
+  addLog(p.name+"'s time ran out.");
+  if(m==="pusoy"){ const z=S.pz; if(z.last) pzAct("pass"); else { const h=(S.hands[p.id]||[]).slice().sort((a,b)=>pzVal(a)-pzVal(b)); pzAct("play",[z.first?z.low:h[0]]); } return; }
+  if(isDrawing()){ l9act("stay"); return; }
+  act(S.curBet-p.bet>0 ? "fold" : "check");
+}
+setInterval(()=>{
+  if(ROLE!=="table" || ui.replaced || S.screen!=="game" || S.turn<0 || S.prompt || S.result || S.brk) return;
+  const T=(S.settings.timer)|0; if(!T || S.settings.automove===false) return;
+  if(Date.now()-S.turnAt < (T+tbExtra()+1)*1000) return;
+  const key=S.round+":"+S.turn+":"+S.turnAt; if(ui.autoKey===key) return; ui.autoKey=key;
+  if(ui.sheet && (ui.sheet.type==="action"||ui.sheet.type==="actfor")) ui.sheet=null;
+  autoMove(); commit();
+},1000);
+/* ---- hints for the phone (Pusoy Dos, Tong-its) ---- */
+function combosOf(arr,k){ const out=[]; const rec=(st,cur)=>{ if(out.length>3000) return; if(cur.length===k){ out.push(cur.slice()); return; } for(let i=st;i<arr.length;i++){ cur.push(arr[i]); rec(i+1,cur); cur.pop(); } }; rec(0,[]); return out; }
+function pzHint(hand){
+  const z=S.pz||{}, L=z.last;
+  const ok=c=>{ const cb=pzCombo(c); return cb && (!L||pzBeats(cb,L)) && (!z.first||c.includes(z.low)) ? cb : null; };
+  const sizes=L?[L.n]:[5,3,2,1];
+  for(const n of sizes){
+    let best=null;
+    combosOf(hand,n).forEach(c=>{ const cb=ok(c); if(cb && (!best || cmpScore([cb.k,...cb.key],[best.cb.k,...best.cb.key])<0)) best={c,cb}; });
+    if(best) return {cards:best.c, text:(L?"Your weakest play that beats it: ":"Suggested lead: ")+best.cb.name+"."};
+  }
+  return {cards:[], text:L?"Nothing in your hand beats "+L.name+". Pass.":"Play your lowest card."};
+}
+function tgHint(hand, me){
+  const z=S.tg||{melds:[],disc:[]}, top=z.disc[z.disc.length-1];
+  if(z.phase==="draw"){
+    if(top){ const c=combosOf(hand,2).find(c=>tgIsMeld([...c,top])); if(c) return {cards:c, text:"Take the "+cardShort(top)+": it makes a meld with the picked cards."}; }
+    const pts=tgPoints(hand);
+    if(tgCanCall(me) && pts<=10) return {cards:[], text:"You have only "+pts+" points. Calling a draw could win."};
+    return {cards:[], text:"Draw from the stock."};
+  }
+  for(const k of [4,3]){ const c=combosOf(hand,k).find(tgIsMeld); if(c) return {cards:c, text:"Lay this meld down."}; }
+  for(let i=0;i<z.melds.length;i++){ const c=hand.find(x=>tgIsMeld([...z.melds[i].cards,x])); if(c) return {cards:[c], text:"Add the "+cardShort(c)+" to a meld on the table (it lights up)."}; }
+  // discard the highest card that isn't helping toward a meld
+  const near=c=>hand.some(o=>o!==c && (o[0]===c[0] || (o[1]===c[1] && Math.abs(tgRank(o)-tgRank(c))<=2)));
+  const order=hand.slice().sort((a,b)=>(near(a)-near(b)) || (tgPts(b)-tgPts(a)));
+  return {cards:[order[0]], text:"Discard the "+cardShort(order[0])+": it's high and doesn't help a meld."};
+}
 function buildPots(){
   const contrib=P().filter(p=>p.total>0);
   const levels=[...new Set(contrib.map(p=>p.total))].sort((a,b)=>a-b);
@@ -1279,6 +1331,8 @@ function hostApply(a){
   if(ui.replaced) return;
   if(a && a.t==="react"){ hostReact(a); return; }
   if(a && a.t==="seat"){ hostSeat(a); return; }
+  if(a && a.t==="undoreq"){ if(NI.claims[a.pid]===a.cid && S.screen==="game"){ const q=ALL().find(x=>x.id===a.pid);
+      ui.undoReq={pid:a.pid, name:q?q.name:"A player", at:Date.now()}; ui.sheet={type:"undoreq"}; ChipSnd.click(); render(); } return; }
   if(S.brk) return;
   if(a.t==="timebank"){ const pp=P()[S.turn];
     if(S.settings.timer && pp && pp.id===a.pid && NI.claims[a.pid]===a.cid && !S.prompt && !S.result && !(S.tb||{})[a.pid]){ S.tb={...(S.tb||{}),[a.pid]:true}; S.turnExtra=30000; S.turnExtraFor=S.turnAt;
@@ -1347,6 +1401,7 @@ function renderSetup(){
     <label>Cards</label>
     <div class="seg" role="radiogroup" aria-label="Cards">${[["real","Real cards","Use a physical deck"],["holdem","Virtual: Texas Hold'em","The app deals; cards on phones"],["lucky9","Virtual: Lucky 9","The app deals; closest to 9 wins; three of a kind beats all"],["pusoy","Virtual: Pusoy Dos","2 to 4 players; first to empty their hand wins"],["tongits","Virtual: Tong-its","3 players; rummy with melds and sapaw"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.cards||"real")===v}" class="${(st.cards||"real")===v?"on":""}" data-a="setcards" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
     ${st.cards==="tongits"?`<span class="small muted">No betting. Everyone puts in the pot money and the winner takes it. For exactly 3 players: the dealer gets 13 cards and starts by discarding, the others get 12. Win by using up every card (Tong-its), by calling a draw and having the lowest points, or with the lowest points when the stock runs out. Ace counts 1, picture cards 10.</span>`:""}
+    ${st.cards==="pusoy"||st.cards==="tongits"?`<label class="chk"><input type="checkbox" data-in="hints" ${st.hints!==false?"checked":""}> Show a Hint button on phones</label>`:""}
     ${st.cards==="pusoy"?`<span class="small muted">No betting. Everyone puts in the pot money, the app deals all the cards, and the first player to play all their cards wins the pot. Blinds aren't used. Cards rank 3 (low) up to 2 (high), and suits rank ♣ ♠ ♥ ♦. Whoever holds the lowest card starts.</span>`:""}
     ${st.cards==="holdem"||st.cards==="lucky9"?`<label class="chk"><input type="checkbox" data-in="learn" ${st.learn?"checked":""}> Learning mode: show each player their rough chance of winning while they look at their cards</label>`:""}
     ${st.cards==="holdem"||st.cards==="lucky9"?`<span class="small muted">Each player's cards show only on their own phone, hidden until they slide them up or press and hold. The app picks the winner; the dealer can still change it.</span>`:""}
@@ -1364,7 +1419,9 @@ function renderSetup(){
     <div style="border-top:1px solid var(--line);margin:4px 0"></div>
     <label for="tm">Turn timer</label>
     <select id="tm" data-in="timer">${[[0,"Off"],[30,"30 seconds"],[60,"1 minute"],[90,"90 seconds"],[120,"2 minutes"]].map(([v,l])=>`<option value="${v}" ${(st.timer|0)===v?"selected":""}>${l}</option>`).join("")}</select>
-    <span class="small muted">Shows a countdown on the iPad and the player's phone. When time is up the player is highlighted; nobody is folded automatically.</span>
+    <span class="small muted">Shows a countdown on the iPad and the player's phone.</span>
+    ${st.timer?`<label class="chk"><input type="checkbox" data-in="automove" ${st.automove!==false?"checked":""}> Move for the player when time runs out</label>
+    <span class="small muted">Checks if nothing is owed, otherwise folds. In card games it stays (Lucky 9), passes (Pusoy Dos), or draws and discards the highest card (Tong-its).</span>`:""}
   </div>
   <div class="card">
     <div class="row between"><label>Players · ${S.draftPlayers.length}</label>
@@ -1634,6 +1691,11 @@ function renderLayer(){
   if(s.type==="brk") return wrap(renderBreakPick());
   if(s.type==="edit") return wrap(renderEdit());
   if(s.type==="menu") return wrap(renderMenu());
+  if(s.type==="undoreq"){ const r=ui.undoReq||{}, last=(S.log||[]).slice(-1)[0];
+    return wrap(`<h2>${esc(r.name||"A player")} asks to undo</h2>
+      <span class="soft" style="font-size:15px">The last thing that happened: <b style="color:var(--text)">${esc(last?last.t:"nothing yet")}</b></span>
+      <span class="small muted">Undo takes back that step. Tap Undo again from the top bar if you need to go back further.</span>
+      <div class="grid2"><button class="btn-ghost btn-big" data-a="undono">Keep it</button><button class="btn-gold btn-big" data-a="undoyes" ${undoStack.length?"":"disabled"}>Undo it</button></div>`); }
   if(s.type==="look") return wrap(`<h2>Table look</h2>${lookHTML()}<button class="btn-gold btn-big" data-a="close">Done</button>`);
   if(s.type==="tv") return wrap(renderTV());
   if(s.type==="replay") return wrap(replayHTML());
@@ -2009,6 +2071,19 @@ function phoneWatch(){
   phoneHandWatch();
 }
 function onlineCids(){ return Object.keys(NI.presence||{}); }
+function undoAskHTML(){
+  if(S.screen!=="game") return "";
+  const ans=S.undoAns && S.undoAns.pid===PH.pid && S.undoAns.k>(PH.undoAskK||0) ? S.undoAns : null;
+  if(ans && Date.now()-ans.k<8000) return `<div class="banner ${ans.ok?"go":"wait"}">${ans.ok?"The dealer undid the last step.":"The dealer kept the last step."}</div>`;
+  if(PH.undoAsk && Date.now()-PH.undoAsk<30000 && !ans) return `<div class="banner wait">Undo request sent. Waiting for the dealer…</div>`;
+  return "";
+}
+const undoLink=()=>S.screen==="game"&&!(PH.undoAsk&&Date.now()-PH.undoAsk<30000)?`<button class="linkbtn" data-a="pundo">Ask for undo</button>`:"";
+function hintHTML(){
+  if(S.settings.hints===false || !myTurn()) return "";
+  const txt=PH.hintText && PH.hintKey===S.rev ? PH.hintText : "";
+  return `<div class="row" style="justify-content:center;gap:8px;align-items:center"><button class="rx" data-a="phint">💡 Hint</button>${txt?`<span class="small" style="color:var(--gold)">${esc(txt)}</span>`:""}</div>`;
+}
 function phTop(title){
   return `<div class="ptop"><div class="col" style="gap:2px;min-width:0"><span class="eyebrow">Table ${esc(PH.code)}${S.round?" · "+roundLabel():""}</span><h2>${title}</h2></div>
     <div class="col" style="gap:2px;align-items:flex-end;flex:none">
@@ -2093,7 +2168,7 @@ function renderPhoneCtl(me){
     <div class="small muted" style="text-align:center">${PH.pending?"Sending to the table…":(mine?"Tap a button, then confirm with Go.":"Your buttons light up when it's your turn.")}</div>`;
   }
   return `${phTop(S.prompt?"Deal":STG()[S.stage])}
-    ${banner}
+    ${banner}${undoAskHTML()}
     ${PH.won && Date.now()<PH.won.until ? `<div class="banner win">You won ${fmt(PH.won.amount)}!</div>`:""}
     <div class="pme"><span class="eyebrow">Your points</span><span class="big ${mine?"gold":""}">${fmt(me.chips)}</span><span class="row" style="justify-content:center;gap:8px">${avatar(me,P().indexOf(me),28)}<span style="font-size:20px;font-weight:700">${esc(me.name)}</span></span>${status?`<span class="small muted" style="margin-top:4px">${status}</span>`:""}</div>
     ${S.lastAction&&S.lastAction.text&&!S.prompt?`<div class="lastmove">Last move: ${esc(S.lastAction.text)}</div>`:""}
@@ -2106,7 +2181,7 @@ function renderPhoneCtl(me){
     ${ui.sheet?"":`<div class="reacts" aria-label="Send a reaction to the table">${REACTS.map((r,k)=>`<button class="rx" data-a="preact" data-k="${k}">${esc(r)}</button>`).join("")}</div>`}
     ${PH.err?`<div class="err" role="alert">${esc(PH.err)}</div>`:""}
     ${bottom}
-    ${ui.sheet?"":`<div class="row" style="justify-content:center;gap:14px;flex-wrap:wrap">${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Not ${esc(me.name)}? Leave this seat</button></div>`}`;
+    ${ui.sheet?"":`<div class="row" style="justify-content:center;gap:14px;flex-wrap:wrap">${undoLink()}${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Not ${esc(me.name)}? Leave this seat</button></div>`}`;
 }
 function renderSeatPick(me){
   const n=P().length, can=!!S.prompt && S.screen==="game", sel=PH.seatSel!=null?P().find(p=>p.id===PH.seatSel):null;
@@ -2186,7 +2261,7 @@ function renderPhonePusoy(me){
   const lp=L?P().find(q=>q.id===L.by):null, can=mine && !PH.pending && PH.tableOn && !S.brk;
   const others=P().filter(q=>q.id!==me.id && !q.out && !q.waiting).map(q=>`<span class="pzo ${P()[S.turn]===q?"on":""}">${esc(q.name)} <b>${handLen(q.id)}</b>${z.passed&&z.passed[q.id]?" · passed":""}</span>`).join("");
   return `${phTop("Pusoy Dos")}
-    ${banner}
+    ${banner}${undoAskHTML()}
     ${PH.won && Date.now()<PH.won.until ? `<div class="banner win">You won ${fmt(PH.won.amount)}!</div>`:""}
     <div class="pztable"><span class="eyebrow">On the table</span>
       ${L?`<div class="hand">${L.cards.map(c=>cardHTML(c,"sm")).join("")}</div><span class="small">${esc(lp?lp.name:"?")} · ${esc(L.name)}</span>`
@@ -2197,11 +2272,12 @@ function renderPhonePusoy(me){
     <div class="pzhand">${hand.map(c=>`<button class="pzc ${sel.includes(c)?"sel":""}" data-a="pzsel" data-c="${c}" aria-pressed="${sel.includes(c)}" aria-label="${cardName(c)}">${cardHTML(c,"pz")}</button>`).join("")||`<span class="soft">No cards</span>`}</div></div>
     <div class="small ${sel.length&&!ok?"":"muted"}" style="text-align:center;min-height:18px;${sel.length&&!ok?"color:#F4B4A8":""}">${esc(check|| (mine?"Tap cards to pick them, then Play.":"Tap cards to plan your next play."))}</div>
     ${S.settings.timer&&mine&&!(S.tb||{})[me.id]&&!PH.pending?'<button class="rx" style="align-self:center" data-a="ptb">Time bank: +30 seconds (once per game)</button>':""}
+    ${hintHTML()}
     <div class="grid2"><button class="btn-ghost btn-big" data-a="pzpass" ${can&&L?"":"disabled"}>Pass</button><button class="btn-gold btn-big" data-a="pzplay" ${can&&ok&&!S.result&&!S.prompt?"":"disabled"}>${sel.length?"Play "+sel.length+" card"+(sel.length>1?"s":""):"Play"}</button></div>
     <div class="small muted" style="text-align:center">${PH.pending?"Sending to the table…":"Singles, pairs, threes, or 5-card hands: straight, flush, full house, four of a kind plus one, straight flush."}</div>
     ${PH.err?`<div class="err" role="alert">${esc(PH.err)}</div>`:""}
     <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
-      ${sel.length?`<button class="linkbtn" data-a="pzclear">Clear selection</button>`:""}${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Leave seat</button></div>`;
+      ${sel.length?`<button class="linkbtn" data-a="pzclear">Clear selection</button>`:""}${undoLink()}${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Leave seat</button></div>`;
 }
 function renderPhoneTongits(me){
   const mine=myTurn(), z=S.tg||{melds:[],disc:[]}, f=z.fight, E=z.end;
@@ -2241,7 +2317,7 @@ function renderPhoneTongits(me){
       ${tgHasMeld(me.id)?`<button class="btn-outline-gold btn-big" data-a="tgcall" ${can&&tgCanCall(me.id)?"":"disabled"}>${tgCanCall(me.id)?"Call a draw (fight) with "+pts+" points":"Can't call a draw: your meld got sapaw'd"}</button>`:""}`;
   else if(play) btns=`<div class="grid2"><button class="btn-light btn-big" data-a="tgmeld" ${can&&meldOK?"":"disabled"}>Lay down meld</button><button class="btn-gold btn-big" data-a="tgdisc" ${can&&sel.length===1?"":"disabled"}>Discard${sel.length===1?" "+cardShort(sel[0]):""}</button></div>`;
   return `${phTop("Tong-its")}
-    ${banner}
+    ${banner}${undoAskHTML()}
     ${PH.won && Date.now()<PH.won.until ? `<div class="banner win">You won ${fmt(PH.won.amount)}!</div>`:""}
     <div class="pztable" style="gap:8px">
       <div class="tgpiles sm"><div class="tgpile">${cardHTML("back","sm")}<span>Stock ${z.stockN|0}</span></div><div class="tgpile">${top?cardHTML(top,"sm"):cardHTML(null,"sm")}<span>Discard</span></div></div>
@@ -2252,11 +2328,12 @@ function renderPhoneTongits(me){
     <div class="pzhand">${hand.map(c=>`<button class="pzc ${sel.includes(c)?"sel":""}" data-a="tgsel" data-c="${c}" aria-pressed="${sel.includes(c)}" aria-label="${cardName(c)}">${cardHTML(c,"pz")}</button>`).join("")||`<span class="soft">No cards</span>`}</div></div>
     ${hint?`<div class="small muted" style="text-align:center">${esc(hint)}</div>`:""}
     ${S.settings.timer&&mine&&!f&&!(S.tb||{})[me.id]&&!PH.pending?'<button class="rx" style="align-self:center" data-a="ptb">Time bank: +30 seconds (once per game)</button>':""}
+    ${f?"":hintHTML()}
     ${btns}
     ${PH.pending?`<div class="small muted" style="text-align:center">Sending to the table…</div>`:""}
     ${PH.err?`<div class="err" role="alert">${esc(PH.err)}</div>`:""}
     <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
-      ${sel.length?`<button class="linkbtn" data-a="tgclear">Clear selection</button>`:""}${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Leave seat</button></div>`;
+      ${sel.length?`<button class="linkbtn" data-a="tgclear">Clear selection</button>`:""}${undoLink()}${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Leave seat</button></div>`;
 }
 function tgHasQuadHand(h){ const cnt={}; (h||[]).forEach(c=>cnt[c[0]]=(cnt[c[0]]||0)+1); return Object.values(cnt).some(v=>v>=4); }
 function reslistHTML(me){
@@ -2297,7 +2374,7 @@ function renderPhoneCards(me){
       <div class="small muted" style="text-align:center">${PH.pending?"Sending to the table…":(mine?"Tap a button, then confirm with Go.":"Your buttons light up when it's your turn.")}</div>`; }
   const body = PH.showList ? phoneList(me) : phoneCards(me);
   return `${phTop(S.prompt?"Cards dealt":STG()[S.stage])}
-    ${banner}
+    ${banner}${undoAskHTML()}
     ${PH.won && Date.now()<PH.won.until ? `<div class="banner win">You won ${fmt(PH.won.amount)}!</div>`:""}
     <div class="pstats"><div><span class="k">Your points</span><span class="v gold">${fmt(me.chips)}</span></div><div><span class="k">Pot</span><span class="v">${fmt(pot())}</span></div>
       <div><span class="k">${mine&&!draw?"To call":"Your bet"}</span><span class="v">${fmt(mine&&!draw?toCall:me.bet)}</span></div></div>
@@ -2310,7 +2387,7 @@ function renderPhoneCards(me){
     ${bottom}
     ${ui.sheet?"":`<div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
       <button class="linkbtn" data-a="plist">${PH.showList?"Show my cards":"Players"}</button><button class="linkbtn" data-a="preacts">${PH.showReacts?"Hide reactions":"React"}</button>
-      ${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Leave seat</button></div>`}`;
+      ${undoLink()}${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Leave seat</button></div>`}`;
 }
 function phoneList(me){
   const rows=P().map((p,i)=>{
@@ -2384,7 +2461,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-05.13";
+const APP_V="2026-12-06.1";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -2502,6 +2579,11 @@ document.addEventListener("click", e=>{
       case "ptb": if(!myTurn()) return; Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"timebank", at:Date.now()}).catch(()=>{}); toast("Time bank requested: +30 seconds"); return;
       case "pl9": if(!myTurn()||PH.pending) return; phoneSend(el.dataset.t); return;
       case "plist": PH.showList=!PH.showList; render(); return;
+      case "pundo": { if(PH.undoAsk && Date.now()-PH.undoAsk<30000) return; PH.undoAsk=Date.now(); PH.undoAskK=(S.undoAns&&S.undoAns.k)||0; render();
+        Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"undoreq", at:Date.now()}).catch(()=>{}); return; }
+      case "phint": { const raw=(PH.hand&&PH.hand.r===S.round?PH.hand.c:null)||[]; let h;
+        if(CARDMODE()==="pusoy"){ h=pzHint(raw); PH.pzSel=h.cards.slice(); } else { h=tgHint(raw, PH.pid); PH.tgSel=h.cards.slice(); }
+        PH.hintText=h.text; PH.hintKey=S.rev; render(); return; }
       case "pzsel": { const c=el.dataset.c; PH.pzSel=PH.pzSel||[]; PH.pzSel=PH.pzSel.includes(c)?PH.pzSel.filter(x=>x!==c):[...PH.pzSel,c]; render(); return; }
       case "pzclear": PH.pzSel=[]; render(); return;
       case "tgsel": { const c=el.dataset.c; PH.tgSel=PH.tgSel||[]; PH.tgSel=PH.tgSel.includes(c)?PH.tgSel.filter(x=>x!==c):[...PH.tgSel,c]; render(); return; }
@@ -2649,6 +2731,9 @@ document.addEventListener("click", e=>{
     case "close": { const wasOpts=ui.sheet&&ui.sheet.type==="opts"; ui.sheet=null; ui.formError=""; if(wasOpts) commit(); else render(); break; }
     case "seatmove": { const n=P().length, j=(i+(+el.dataset.d)+n)%n; swapSeats(i,j); commit(); break; }
     case "undo": undo(); break;
+    case "undoyes": { const r=ui.undoReq; ui.undoReq=null; if(!undoStack.length){ ui.sheet=null; render(); break; }
+      S=JSON.parse(undoStack.pop()); ui.sheet=null; if(S.turn>=0) S.turnAt=Date.now(); if(r) S.undoAns={pid:r.pid, ok:true, k:Date.now()}; toast("Undid last step"); commit(); break; }
+    case "undono": { const r=ui.undoReq; ui.undoReq=null; ui.sheet=null; if(r){ S.undoAns={pid:r.pid, ok:false, k:Date.now()}; commit(); } else render(); break; }
     case "menu": ui.sheet={type:"menu"}; render(); break;
     case "sheet": ui.sheet={type:el.dataset.s}; ui.formError=""; render(); break;
     case "pickwin": {
@@ -2697,9 +2782,10 @@ document.addEventListener("click", e=>{
 document.addEventListener("input", e=>{
   const el=e.target, k=el.dataset.in; if(!k) return;
   if(k==="pname"){ S.draftPlayers[+el.dataset.i]=el.value; save(); return; }
+  if(k==="automove"||k==="hints"){ S.settings[k]=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
   if(k==="learn"){ S.settings.learn=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
   if(k==="blinds"||k==="rebuys"){ S.settings[k]=el.checked; save(); render(); return; }
-  if(k==="timer"){ S.settings.timer=+el.value|0; save(); if(ROLE==="table"&&S.screen==="game") commit(); return; }
+  if(k==="timer"){ S.settings.timer=+el.value|0; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
   if(k==="start"||k==="ante"||k==="minRaise"||k==="rounds"||k==="sb"||k==="bb"){ S.settings[k]=Math.floor(+el.value); save(); return; }
   if(k==="ename"||k==="epts"){ ui.edit=ui.edit||{}; const d=ui.edit[+el.dataset.i]||(ui.edit[+el.dataset.i]={}); if(k==="ename") d.name=el.value; else d.chips=el.value; return; }
   if(k==="slide"){ if(+el.value>=94 && !PH.pending){ el.disabled=true; phoneSend(el.dataset.t); } return; }
