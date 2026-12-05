@@ -210,6 +210,12 @@
   .pztable .tgmb .pc+.pc{margin-left:-12px} .pztable .tgm b{min-width:0;font-size:12px}
   .tgmb:not([disabled]){border-color:var(--gold);box-shadow:0 0 0 2px rgba(227,181,79,.25)} .tgmb[disabled]{opacity:1}
   .tgpays{display:flex;flex-direction:column;gap:3px;font-size:15px;color:#E8F1EC;margin:4px 0} .tgpays .small{color:#CFE3D6}
+  .cprow{background:var(--card);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px}
+  .cpcards{display:flex;gap:5px;justify-content:center;min-height:66px} .cpslot{width:46px;height:66px;border:2px dashed var(--line);border-radius:7px}
+  .cprow .rx{align-self:center}
+  .cpgrid{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:6px 0} .cpcol{display:flex;flex-direction:column;gap:4px;align-items:center;background:rgba(0,0,0,.18);border-radius:12px;padding:8px 10px;border:2px solid transparent}
+  .cpcol.top{border-color:var(--gold)} .cpcol b{font-size:15px} .cpr{display:flex;flex-direction:column;align-items:center;gap:1px} .cpr .small{font-size:11px;color:#CFE3D6}
+  .hand.ov .pc+.pc{margin-left:-18px}
   .pc.flipin{animation:flipIn .55s cubic-bezier(.2,.8,.2,1) both}
   @keyframes flipIn{0%{transform:rotateY(90deg) scale(.8);opacity:.3}100%{transform:none;opacity:1}}
   .hand{display:flex;gap:5px;justify-content:center}
@@ -335,8 +341,8 @@
 "use strict";
 
 /* ---------- constants ---------- */
-const STAGE_SETS = {real:["Betting","Showdown"], holdem:["Pre-flop","Flop","Turn","River","Showdown"], lucky9:["Draw or stay","Betting","Showdown"], pusoy:["Playing","Finished"], tongits:["Playing","Finished"]};
-const NOBET = () => CARDMODE()==="pusoy" || CARDMODE()==="tongits";
+const STAGE_SETS = {real:["Betting","Showdown"], holdem:["Pre-flop","Flop","Turn","River","Showdown"], lucky9:["Draw or stay","Betting","Showdown"], pusoy:["Playing","Finished"], tongits:["Playing","Finished"], cpoker:["Arranging","Results"]};
+const NOBET = () => CARDMODE()==="pusoy" || CARDMODE()==="tongits" || CARDMODE()==="cpoker";
 const CARDMODE = () => (S && S.settings && S.settings.cards) || "real";
 const isDrawing = () => CARDMODE()==="lucky9" && S.stage===0 && !S.prompt && !S.result;
 function STG(){ return STAGE_SETS[CARDMODE()] || STAGE_SETS.real; }
@@ -662,13 +668,13 @@ function startHand(){
     p.bet=0; p.total=0; p.folded=false; p.allIn=false; p.acted=false;
   });
   if(!P()[S.dealer] || P()[S.dealer].out) S.dealer = nextIdx(S.dealer, p=>!p.out);
-  const tgPts0=(CARDMODE()==="tongits" && S.settings.tgpay==="points"), ante=(tgPts0 && !S.settings.tgjack)?0:S.settings.ante; let taken=0;
+  const tgPts0=(CARDMODE()==="tongits" && S.settings.tgpay==="points"), ante=((tgPts0 && !S.settings.tgjack) || CARDMODE()==="cpoker")?0:S.settings.ante; let taken=0;
   P().forEach(p=>{
     if(p.out) return;
     const a=Math.min(ante,p.chips); p.chips-=a; p.total+=a; taken+=a;
     if(p.chips===0) p.allIn=true;
   });
-  addLog("Round "+S.round+" — dealer: "+P()[S.dealer].name+"."+(ante?(tgPts0?" "+fmt(ante)+" from each player goes into the jackpot.":" Pot money "+fmt(ante)+" taken from each player (pot "+fmt(taken)+")."):" Losers pay the winner at the end."));
+  addLog("Round "+S.round+" — dealer: "+P()[S.dealer].name+"."+(ante?(tgPts0?" "+fmt(ante)+" from each player goes into the jackpot.":" Pot money "+fmt(ante)+" taken from each player (pot "+fmt(taken)+")."):(CARDMODE()==="cpoker"?" Rows are paid between players at the end.":" Losers pay the winner at the end.")));
   S.sbIdx=-1; S.bbIdx=-1;
   P().forEach(p=>{ if(!p.out){ const t=stOf(p.id); t.hands++; if(t.low==null||p.chips+p.total<t.low) t.low=p.chips+p.total; } });
   const st=S.settings, live=P().filter(p=>!p.out).length;
@@ -685,11 +691,12 @@ function startHand(){
   if(CARDMODE()!=="real"){
     S.deck=newDeck(); S.hands={};
     const order=[]; let k=S.dealer; for(let n=0;n<P().length;n++){ k=(k+1)%P().length; const q=P()[k]; if(!q.out && !q.waiting) order.push(q); }
-    const per=CARDMODE()==="tongits" ? 12 : CARDMODE()==="pusoy" ? (order.length<=2?13:Math.min(17,Math.floor(52/Math.max(1,order.length)))) : 2;
+    const per=CARDMODE()==="cpoker" ? 13 : CARDMODE()==="tongits" ? 12 : CARDMODE()==="pusoy" ? (order.length<=2?13:Math.min(17,Math.floor(52/Math.max(1,order.length)))) : 2;
     for(let r=0;r<per;r++) order.forEach(q=>{ (S.hands[q.id]=S.hands[q.id]||[]).push(S.deck.pop()); });
     if(CARDMODE()==="tongits"){ const dl=P()[S.dealer]; if(S.hands[dl.id]) S.hands[dl.id].push(S.deck.pop());
       S.tg={melds:[], disc:[], stockN:S.deck.length, phase:"play", sapawed:{}, fight:null, lastDraw:null};
       addLog("12 cards dealt to each player, 13 to "+dl.name+" (the dealer), who starts by discarding. "+S.deck.length+" cards in the stock."); }
+    else if(CARDMODE()==="cpoker"){ S.cp={ready:{}, sets:null}; S.cpPriv={}; addLog("13 cards dealt to each of "+order.length+" players. Everyone arranges a back, middle and front row."); }
     else if(CARDMODE()==="pusoy"){ const all=order.flatMap(q=>S.hands[q.id]); const low=all.reduce((m,c)=>pzVal(c)<pzVal(m)?c:m, all[0]);
       S.pz={first:true, low, last:null, passed:{}}; addLog(per+" cards dealt to each of "+order.length+" players. The "+cardShort(low)+" starts."); }
     else addLog("Cards dealt to "+order.length+" players.");
@@ -701,6 +708,7 @@ function beginBetting(){
   S.prompt=null;
   if(CARDMODE()==="lucky9" && S.stage===0){ startDraw(); return; }
   if(CARDMODE()==="pusoy"){ startPusoy(); return; }
+  if(CARDMODE()==="cpoker"){ S.prompt=null; S.stage=0; S.turn=-1; return; }
   if(CARDMODE()==="tongits"){ S.prompt=null; S.stage=0; S.turn=S.dealer; S.turnAt=Date.now(); S.tg.phase="play"; return; }
   const actors=P().filter(canAct);
   if(actors.length<=1 && !(actors.length===1 && actors[0].bet<S.curBet)){ endStreet(); return; }
@@ -958,6 +966,56 @@ function tgAct(type, d){
   }
   return "Unknown move";
 }
+/* ---- Pusoy (13-card Chinese poker) ---- */
+function eval3(cs){ const v=cs.map(RV).sort((a,b)=>b-a); if(v[0]===v[2]) return [3,v[0]]; if(v[0]===v[1]) return [1,v[0],v[2]]; if(v[1]===v[2]) return [1,v[1],v[0]]; return [0,...v]; }
+const cpScores=set=>({b:eval5(set.b), m:eval5(set.m), f:eval3(set.f)});
+function cpFoul(set){ const r=cpScores(set); return cmpScore(r.b,r.m)<0 || cmpScore(r.m,r.f)<0; }
+function cpValid(set, hand){ if(!set||!Array.isArray(set.b)||!Array.isArray(set.m)||!Array.isArray(set.f)) return false;
+  const all=[...set.b,...set.m,...set.f]; return set.b.length===5 && set.m.length===5 && set.f.length===3 && new Set(all).size===13 && all.every(c=>hand.includes(c)); }
+const cpActive=()=>P().filter(q=>!q.out && !q.waiting && S.hands && S.hands[q.id] && S.hands[q.id].length===13);
+function cpAuto(hand){
+  const idx=[...Array(hand.length).keys()]; let best=null;
+  combosOf(idx,5).forEach(B=>{ const rest=idx.filter(i=>!B.includes(i)); const sb=eval5(B.map(i=>hand[i]));
+    combosOf(rest,5).forEach(M=>{ const sm=eval5(M.map(i=>hand[i])); if(cmpScore(sb,sm)<0) return;
+      const F=rest.filter(i=>!M.includes(i)), sf=eval3(F.map(i=>hand[i])); if(cmpScore(sm,sf)<0) return;
+      const fv=sf[0]===3?40:sf[0]===1?10+sf[1]*0.5:sf[1]*0.3;
+      const sc=sb[0]*10+sm[0]*12+fv+sm[1]*0.05+sb[1]*0.02;
+      if(!best||sc>best.sc) best={sc,B,M,F}; }); });
+  if(!best) return null;
+  return {b:best.B.map(i=>hand[i]), m:best.M.map(i=>hand[i]), f:best.F.map(i=>hand[i])};
+}
+const cpRowName=(set,k)=>handName(k==="f"?eval3(set.f):eval5(set[k]));
+function cpSet(pid, set){
+  const q=P().find(x=>x.id===pid); if(!q || !S.cp || S.cp.sets) return false;
+  if(!cpValid(set, S.hands[pid]||[]) || cpFoul(set)) return false;
+  snapshot(); S.cpPriv[pid]={b:set.b.slice(), m:set.m.slice(), f:set.f.slice()}; S.cp.ready={...S.cp.ready, [pid]:true};
+  addLog(q.name+" is ready."); S.lastAction={k:Date.now(), id:pid, t:"check", text:q.name+" is ready"};
+  if(cpActive().every(x=>S.cp.ready[x.id])) cpReveal();
+  return true;
+}
+function cpUnset(pid){ if(!S.cp || S.cp.sets || !S.cp.ready[pid]) return false; snapshot(); delete S.cpPriv[pid]; S.cp.ready={...S.cp.ready}; delete S.cp.ready[pid];
+  const q=P().find(x=>x.id===pid); addLog(q.name+" is changing their rows."); return true; }
+function cpReveal(){
+  const unit=S.settings.ante|0, act=cpActive(), sets=S.cp.sets={};
+  act.forEach(q=>sets[q.id]=S.cpPriv[q.id]);
+  const foul={}, sc={}; act.forEach(q=>{ foul[q.id]=cpFoul(sets[q.id]); sc[q.id]=cpScores(sets[q.id]); });
+  const pays=[], pairs=[], net={}; act.forEach(q=>net[q.id]=0);
+  for(let i=0;i<act.length;i++) for(let j=i+1;j<act.length;j++){
+    const A=act[i], Bq=act[j]; let wa=0, wb=0;
+    if(foul[A.id] && !foul[Bq.id]) wb=3; else if(foul[Bq.id] && !foul[A.id]) wa=3;
+    else if(!foul[A.id]) ["f","m","b"].forEach(k=>{ const c=cmpScore(sc[A.id][k], sc[Bq.id][k]); if(c>0) wa++; else if(c<0) wb++; });
+    let d=wa-wb; const sweep=wa===3||wb===3; if(sweep) d*=2;
+    const amt=Math.abs(d)*unit;
+    pairs.push({a:A.id, b:Bq.id, wa, wb, sweep, amt});
+    if(amt){ const win=d>0?A:Bq, lose=d>0?Bq:A, why=(foul[lose.id]?"foul, ":"")+"rows "+Math.max(wa,wb)+"-"+Math.min(wa,wb)+(sweep?", sweep doubles":"");
+      pays.push({from:lose.id, to:win.id, amt, why}); net[win.id]+=amt; net[lose.id]-=amt; }
+  }
+  S.stage=1; S.turn=-1;
+  addLog("Rows revealed. "+act.map(q=>q.name+(foul[q.id]?" fouled":" "+(net[q.id]>=0?"+":"")+net[q.id])).join(", ")+".");
+  const best=Math.max(...act.map(q=>net[q.id]));
+  S.lastAction={k:Date.now(), id:null, t:"win", text:"Rows revealed"};
+  S.result={type:"cpoker", pays, pairs, net, foul, pots:[], top:best>0?act.filter(q=>net[q.id]===best).map(q=>q.id):[]};
+}
 /* ---- auto-move when the turn timer runs out (host only) ---- */
 function autoMove(){
   const p=P()[S.turn]; if(!p) return;
@@ -1051,12 +1109,13 @@ function winByFold(i){
 function award(){
   snapshot();
   const won={}, rtype=S.result.type;
-  if(rtype==="tongits" && S.result.pays){
+  if(S.result.pays){
     S.result.pays.forEach(py=>{ const a=P().find(q=>q.id===py.from), b=P().find(q=>q.id===py.to); if(!a||!b) return;
       const amt=Math.min(py.amt, a.chips); a.chips-=amt; b.chips+=amt; won[b.id]=(won[b.id]||0)+amt;
       addLog(a.name+" pays "+b.name+" "+fmt(amt)+" ("+py.why+")."+(amt<py.amt?" That's all they had.":"")); });
-    const w=P()[S.result.pots[0].winners[0]];
-    if(S.result.jack==="carry"){ const add=pot(); S.jackpot=(S.jackpot|0)+add; P().forEach(q=>q.total=0); S.tgLastWin=w.id;
+    const w=rtype==="tongits"?P()[S.result.pots[0].winners[0]]:null;
+    if(rtype!=="tongits"){ S.result.pots=[]; }
+    else if(S.result.jack==="carry"){ const add=pot(); S.jackpot=(S.jackpot|0)+add; P().forEach(q=>q.total=0); S.tgLastWin=w.id;
       addLog("Jackpot is now "+fmt(S.jackpot)+". "+w.name+" takes it by winning the next game too."); S.result.pots=[]; }
     else if(S.result.jack==="take"){ addLog(w.name+" wins the jackpot of "+fmt(S.result.pots[0].amount)+"!"); S.jackpot=0; S.tgLastWin=null; }
     else if(!S.result.jack){ S.result.pots=[]; }
@@ -1317,7 +1376,7 @@ function afterRenderTable(){
 }
 function publish(){
   if(!Net.mode || !S.code || ui.replaced) return;
-  const pub={...S, log:(S.log||[]).slice(-12), draftPlayers:[], rev:Date.now()+Math.random(), deck:undefined, hands:undefined, hh:undefined,
+  const pub={...S, log:(S.log||[]).slice(-12), draftPlayers:[], rev:Date.now()+Math.random(), deck:undefined, hands:undefined, hh:undefined, cpPriv:undefined,
     hc:S.hands?Object.fromEntries(Object.entries(S.hands).map(([k,v])=>[k,v.length])):null};
   Net.publish(S.code, JSON.stringify(pub));
   const priv=JSON.stringify({deck:S.deck||null, hands:S.hands||null, r:S.round});
@@ -1366,6 +1425,9 @@ function hostApply(a){
     if(S.settings.timer && pp && pp.id===a.pid && NI.claims[a.pid]===a.cid && !S.prompt && !S.result && !(S.tb||{})[a.pid]){ S.tb={...(S.tb||{}),[a.pid]:true}; S.turnExtra=30000; S.turnExtraFor=S.turnAt;
       addLog(pp.name+" used the time bank (+30 seconds)."); S.lastAction={k:Date.now(), id:pp.id, t:"tb", text:pp.name+" uses the time bank: +30s"}; commit(); }
     return; }
+  if(a && CARDMODE()==="cpoker" && (a.t==="cpset"||a.t==="cpunset")){
+    if(S.screen!=="game" || S.prompt || S.result || NI.claims[a.pid]!==a.cid) return;
+    if(a.t==="cpset" ? cpSet(a.pid, a.set) : cpUnset(a.pid)) commit(); return; }
   if(!a || S.screen!=="game" || S.turn<0 || S.prompt || S.result) return;
   if(CARDMODE()==="tongits" && a.t==="tgresp"){ if(NI.claims[a.pid]===a.cid && tgResp(a.pid,a.v)) commit(); return; }
   if(a.at && Math.abs(Date.now()-a.at)>120000) return;
@@ -1427,12 +1489,13 @@ function renderSetup(){
   </div>
   <div class="card">
     <label>Cards</label>
-    <div class="seg" role="radiogroup" aria-label="Cards">${[["real","Real cards","Use a physical deck"],["holdem","Virtual: Texas Hold'em","The app deals; cards on phones"],["lucky9","Virtual: Lucky 9","The app deals; closest to 9 wins; three of a kind beats all"],["pusoy","Virtual: Pusoy Dos","2 to 4 players; first to empty their hand wins"],["tongits","Virtual: Tong-its","3 players; rummy with melds and sapaw"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.cards||"real")===v}" class="${(st.cards||"real")===v?"on":""}" data-a="setcards" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
+    <div class="seg" role="radiogroup" aria-label="Cards">${[["real","Real cards","Use a physical deck"],["holdem","Virtual: Texas Hold'em","The app deals; cards on phones"],["lucky9","Virtual: Lucky 9","The app deals; closest to 9 wins; three of a kind beats all"],["pusoy","Virtual: Pusoy Dos","2 to 4 players; first to empty their hand wins"],["tongits","Virtual: Tong-its","3 players; rummy with melds and sapaw"],["cpoker","Virtual: Pusoy (13 cards)","2 to 4 players; arrange three poker hands"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.cards||"real")===v}" class="${(st.cards||"real")===v?"on":""}" data-a="setcards" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
     ${st.cards==="tongits"?`<span class="small muted">No betting. Everyone puts in the pot money and the winner takes it. For exactly 3 players: the dealer gets 13 cards and starts by discarding, the others get 12. Win by using up every card (Tong-its), by calling a draw and having the lowest points, or with the lowest points when the stock runs out. Ace counts 1, picture cards 10.</span>
     <label>How the winner gets paid</label>
     <div class="seg" role="radiogroup" aria-label="Tong-its payouts">${[["pot","Winner takes the pot","Everyone puts in the pot money each game"],["points","Losers pay the winner","Traditional: base, burned, Tong-its and four-of-a-kind extras"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.tgpay||"pot")===v}" class="${(st.tgpay||"pot")===v?"on":""}" data-a="settgpay" data-v="${v}"><b>${l}</b><span class="small">${d}</span></button>`).join("")}</div>
     ${st.tgpay==="points"?`<span class="small muted">The pot money becomes the base payment. Each loser pays the base. A burned loser (no meld laid down) pays double. A Tong-its win costs each loser one more base. Each four of a kind the winner has (hidden or laid down) costs each loser one more base.</span>
       <label class="chk"><input type="checkbox" data-in="tgjack" ${st.tgjack?"checked":""}> Jackpot: everyone also adds the pot money each game, and it goes to the first player to win two games in a row</label>`:""}`:""}
+    ${st.cards==="cpoker"?`<span class="small muted">There's no pot. Each player gets 13 cards and arranges a back row (5 cards), a middle row (5) and a front row (3). The back must be at least as strong as the middle, and the middle at least as strong as the front, using poker hand ranks. Each pair of players compares row by row: every row won is worth the pot money, winning all three rows against a player doubles it, and a wrongly ordered hand loses every row.</span>`:""}
     ${st.cards==="pusoy"||st.cards==="tongits"?`<label class="chk"><input type="checkbox" data-in="hints" ${st.hints!==false?"checked":""}> Show a Hint button on phones</label>`:""}
     ${st.cards==="pusoy"?`<span class="small muted">No betting. Everyone puts in the pot money, the app deals all the cards, and the first player to play all their cards wins the pot. Blinds aren't used. Cards rank 3 (low) up to 2 (high), and suits rank ♣ ♠ ♥ ♦. Whoever holds the lowest card starts.</span>`:""}
     ${st.cards==="holdem"||st.cards==="lucky9"?`<label class="chk"><input type="checkbox" data-in="learn" ${st.learn?"checked":""}> Learning mode: show each player their rough chance of winning while they look at their cards</label>`:""}
@@ -1471,6 +1534,7 @@ function statusOf(p,i){
   if(S.waitRebuy) return "";
   if(p.waiting) return "Joins next round";
   if(p.folded) return "Folded";
+  if(CARDMODE()==="cpoker" && S.cp){ if(S.cp.sets) return ""; return S.cp.ready[p.id]?"Ready":"Arranging"; }
   if(CARDMODE()==="tongits" && S.tg){ const f=S.tg.fight;
     if(f){ if(p.id===f.caller) return "Called a draw"; const r=f.resp[p.id]; return r==="challenge"?"Challenges":r==="fold"?"Folds":"Deciding…"; }
     if(i===S.turn) return S.tg.phase==="draw"?"Drawing":"Laying down or discarding"; if((S.tg.sapawed||{})[p.id]) return "Got sapaw'd"; return ""; }
@@ -1526,13 +1590,14 @@ function renderGame(){
     const turn=i===S.turn, dim=p.out||p.folded||p.waiting;
     const claimed=!!NI.claims[p.id], on=pidOnline(p.id);
     const R=S.result, pk=R?R.pots[Math.min(ui.potK||0,R.pots.length-1)]:null, busy=!!(RV&&RV.busy);
-    const pickable=!busy && !!(pk && pk.elig.includes(i) && R.type==="showdown"), isWin=!busy && !!(pk && pk.winners.includes(i)), anyWin=!busy && R && R.pots.some(pt=>pt.winners.includes(i));
+    const pickable=!busy && !!(pk && pk.elig.includes(i) && R.type==="showdown"), isWin=!busy && !!(pk && pk.winners.includes(i)), anyWin=!busy && R && (R.pots.some(pt=>pt.winners.includes(i)) || (R.type==="cpoker" && (R.top||[]).includes(p.id)));
     const sh=S.shown&&S.shown[p.id], ri=RV?RV.ids.indexOf(p.id):-1, up=sh && (!RV || ri<RV.n), fresh=up && RV && ri>=(ui.revSeen||0) && !FXR;
     const conn = p.out ? "" : `<span class="conn"><span class="dot ${on?"":(claimed?"off":"none")}"></span>${on?"Phone connected":(claimed?"Phone offline":"Not joined yet")}</span>`;
     if(R) return `<div class="lseat ${pickable?"pickable":""} ${isWin||(R.type!=="showdown"&&anyWin)?"winner":""} ${!pickable&&!anyWin?"dim":""}" data-seat="${i}" ${pickable?`data-a="seatwin" data-i="${i}" role="button" aria-pressed="${isWin}"`:""} style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%">
         ${avatar(p,i,34)}${bubbleHTML(p)}${i===S.dealer?'<span class="dbtn" title="Dealer" aria-label="Dealer">D</span>':""}
         <div class="head" data-seat="${i}"><span class="pt">${fmt(p.chips)}</span><span class="nm">${esc(p.name)}</span>
         ${sh?(up?`<div class="hand">${sh.map(c=>cardHTML(c,"sm",fresh?"flipin":"")).join("")}</div><span class="hname">${esc((S.handNames||{})[p.id]||"")}</span>`:`<div class="hand">${sh.map(()=>cardHTML("back","sm")).join("")}</div><span class="hname" style="opacity:.6">…</span>`):""}
+        ${R.type==="cpoker"&&R.net&&R.net[p.id]!=null?`<span class="hname">${R.foul[p.id]?"Foul · ":""}${R.net[p.id]>0?"+":""}${fmt(R.net[p.id])}</span>`:""}
         ${CARDMODE()==="tongits"&&S.tg&&S.tg.end&&S.tg.end.pts[p.id]!=null?`<span class="hname">${S.tg.end.pts[p.id]} point${S.tg.end.pts[p.id]===1?"":"s"}${S.tg.end.burned.includes(p.id)?" · burned":""}</span>`:""}
         ${CARDMODE()==="pusoy"&&!anyWin&&handLen(p.id)?`<span class="small muted">${handLen(p.id)} card${handLen(p.id)>1?"s":""} left</span>`:""}
         <span class="stt">${isWin||(R.type!=="showdown"&&anyWin)?"★ Winner":(pickable?"Tap if they won":(p.folded?"Folded":"&nbsp;"))}</span></div>
@@ -1572,9 +1637,16 @@ function renderGame(){
     const btns=`<div class="row" style="gap:10px;margin-top:8px;justify-content:center">
         <button class="btn-ghost" data-a="undo" ${undoStack.length?"":"disabled"}>Undo</button>
         <button class="btn-gold" data-a="award" ${ready&&!(RV&&RV.busy)?"":"disabled"}>${isLastRound()?"Finish game":"Next round"}</button></div>`;
-    const ante=isLastRound()?"":`<label class="row" style="gap:8px;margin-top:6px;font-size:13px;color:#CFE3D6;justify-content:center">Pot money next round
+    const ante=isLastRound()?"":`<label class="row" style="gap:8px;margin-top:6px;font-size:13px;color:#CFE3D6;justify-content:center">${CARDMODE()==="cpoker"?"Points per row next round":CARDMODE()==="tongits"&&S.settings.tgpay==="points"?"Base points next round":"Pot money next round"}
         <input type="number" inputmode="numeric" min="${MIN_ANTE}" data-in="ante" value="${S.settings.ante}" style="width:84px;font-size:15px;padding:6px 8px;text-align:center"></label>`;
-    if(R.type==="tongits"){
+    if(R.type==="cpoker"){
+      const sets=(S.cp&&S.cp.sets)||{}, ids=Object.keys(sets).map(Number), nm=id=>{ const q=P().find(x=>x.id===id); return q?esc(q.name):"?"; };
+      center=`<span class="potlbl">Pusoy · rows revealed</span>
+        <div class="cpgrid">${ids.map(id=>`<div class="cpcol ${(R.top||[]).includes(id)?"top":""}"><b>${nm(id)} <span class="${R.net[id]>=0?"gold":""}">${R.net[id]>0?"+":""}${fmt(R.net[id])}</span></b>
+          ${R.foul[id]?`<span class="small" style="color:#F4B4A8">Foul: loses every row</span>`:""}
+          ${["f","m","b"].map(k=>`<div class="cpr"><span class="hand ov">${sets[id][k].map(c=>cardHTML(c,"sm")).join("")}</span><span class="small">${esc(cpRowName(sets[id],k))}</span></div>`).join("")}</div>`).join("")}</div>
+        <span class="potmeta">${R.pays.length?R.pays.map(py=>nm(py.from)+" pays "+nm(py.to)+" "+fmt(py.amt)).join(" · "):"No one pays this round"}</span>${ante}${btns}`;
+    } else if(R.type==="tongits"){
       const w=R.pots[0].winners[0], E=(S.tg&&S.tg.end)||{pts:{},burned:[]};
       const head={tongits:"Tong-its!",draw:"Draw (fight)",stock:"The stock ran out"}[R.how]||"Finished";
       const pl=id=>{ const q=P().find(x=>x.id===id); return q?esc(q.name):"?"; };
@@ -1612,6 +1684,13 @@ function renderGame(){
         <button class="btn-gold" data-a="dealt">${NOBET()?"Start playing":CARDMODE()==="lucky9"?"Start: draw or stay":(noBet?"Go to showdown":"Start betting")}</button>
       </div>
       <span class="potmeta" style="margin-top:4px;opacity:.85">Players join by scanning the code at the top.</span>`;
+  } else if(CARDMODE()==="cpoker"){
+    const act=cpActive(), rd=(S.cp&&S.cp.ready)||{};
+    center=`<span class="potlbl">Pusoy · arranging rows</span>
+      <div class="pzothers" style="margin:8px 0">${act.map(q=>`<span class="pzo ${rd[q.id]?"on":""}">${esc(q.name)} ${rd[q.id]?"✓ ready":"arranging…"}</span>`).join("")}</div>
+      <span class="potsub">Back 5 · Middle 5 · Front 3</span>
+      <span class="potmeta">Each row won is worth ${fmt(S.settings.ante)} · winning all three rows against a player doubles it · a wrong order loses every row</span>
+      ${act.some(q=>!rd[q.id])?`<button class="btn-ghost" style="margin-top:8px" data-a="cpauto">Auto-arrange for anyone not ready</button>`:""}`;
   } else if(CARDMODE()==="tongits"){
     const z=S.tg||{melds:[],disc:[]}, who=S.turn>=0?P()[S.turn]:null, top=z.disc[z.disc.length-1], f=z.fight;
     const owners=P().filter(q=>z.melds.some(m=>m.owner===q.id));
@@ -1635,7 +1714,7 @@ function renderGame(){
                 : (!NI.connected ? `<span class="err">No internet. Phones can't reach the table.</span>` : `${joined} of ${active} phones connected`);
   return `
   <div class="topbar" style="align-items:flex-start">
-    <div class="col" style="gap:2px"><span class="eyebrow">${roundLabel()}${CARDMODE()==="holdem"?" · Texas Hold'em":CARDMODE()==="lucky9"?" · Lucky 9":CARDMODE()==="pusoy"?" · Pusoy Dos":CARDMODE()==="tongits"?" · Tong-its":""}${isLastRound()?" · Final round":""}</span><h2>${S.waitRebuy?"Paused":S.prompt?"Deal":STG()[S.stage]}</h2><span class="small muted" style="margin-top:2px">${netNote}</span></div>
+    <div class="col" style="gap:2px"><span class="eyebrow">${roundLabel()}${CARDMODE()==="holdem"?" · Texas Hold'em":CARDMODE()==="lucky9"?" · Lucky 9":CARDMODE()==="pusoy"?" · Pusoy Dos":CARDMODE()==="tongits"?" · Tong-its":CARDMODE()==="cpoker"?" · Pusoy (13 cards)":""}${isLastRound()?" · Final round":""}</span><h2>${S.waitRebuy?"Paused":S.prompt?"Deal":STG()[S.stage]}</h2><span class="small muted" style="margin-top:2px">${netNote}</span></div>
     ${Net.mode?`<div class="joinbox"><div class="qr" role="img" aria-label="QR code to join this table">${qrSVG()}</div>
       <div class="col" style="gap:2px"><span class="eyebrow">Join on your phone</span><span class="code">${esc(S.code)}</span><span class="small muted">Scan, or open the link and type the code</span></div></div>`:""}
     <div class="row" style="gap:8px">
@@ -2148,6 +2227,7 @@ function renderPhone(){
   if(PH.replay) return `${phTop("Last hand")}${replayHTML()}`;
   if(CARDMODE()==="pusoy") return renderPhonePusoy(me);
   if(CARDMODE()==="tongits") return renderPhoneTongits(me);
+  if(CARDMODE()==="cpoker") return renderPhoneCP(me);
   return CARDMODE()!=="real" ? renderPhoneCards(me) : renderPhoneCtl(me);
 }
 function renderPhoneJoin(){
@@ -2373,6 +2453,43 @@ function renderPhoneTongits(me){
     <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">
       ${sel.length?`<button class="linkbtn" data-a="tgclear">Clear selection</button>`:""}${undoLink()}${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Leave seat</button></div>`;
 }
+function renderPhoneCP(me){
+  const raw=((PH.hand&&PH.hand.r===S.round?PH.hand.c:null)||[]).slice();
+  if(!PH.cp || PH.cp.r!==S.round) PH.cp={r:S.round, b:[], m:[], f:[]};
+  const R0=PH.cp; ["b","m","f"].forEach(k=>R0[k]=R0[k].filter(c=>raw.includes(c)));
+  const placed=[...R0.b,...R0.m,...R0.f], left=raw.filter(c=>!placed.includes(c)).sort((a,b)=>RV(a)-RV(b)||"CDHS".indexOf(a[1])-"CDHS".indexOf(b[1]));
+  const sel=PH.cpSel=(PH.cpSel||[]).filter(c=>left.includes(c));
+  const ready=!!(S.cp&&S.cp.ready&&S.cp.ready[me.id]), revealed=!!(S.cp&&S.cp.sets);
+  const full=placed.length===13, foul=full && cpFoul(R0), can=!PH.pending && PH.tableOn && !S.brk;
+  const show=revealed && S.cp.sets[me.id] ? S.cp.sets[me.id] : R0;
+  let banner;
+  if(me.out) banner=`<div class="banner wait">You're out of points.</div>`;
+  else if(me.waiting) banner=`<div class="banner wait">You join from the next round.</div>`;
+  else if(S.result){ const n=(S.result.net||{})[me.id]|0; banner=`<div class="banner ${n>0?"win":"wait"}">${n>0?"You win "+fmt(n)+" this round!":n<0?"You pay "+fmt(-n)+" this round":"You break even this round"}${S.result.foul&&S.result.foul[me.id]?" · your rows were in the wrong order":""}</div>`; }
+  else if(S.prompt) banner=`<div class="banner wait">Cards are dealt. Start arranging; you can tap Ready once the dealer starts.</div>`;
+  else if(ready) banner=`<div class="banner go">You're ready. Waiting for the others…</div>`;
+  else banner=`<div class="banner go">Arrange your rows, then tap Ready</div>`;
+  const ROWS=[["f","Front",3],["m","Middle",5],["b","Back",5]];
+  const rowsHTML=ROWS.map(([k,l,n])=>{ const cs=show[k]||[];
+    return `<div class="cprow"><div class="row between"><span class="eyebrow">${l} · ${n} cards</span><span class="small">${cs.length===n?esc(cpRowName(show,k)):""}</span></div>
+      <div class="cpcards">${cs.map(c=>ready||revealed?cardHTML(c,"pz"):`<button class="pzc" data-a="cpback" data-c="${c}" aria-label="Take ${cardName(c)} back">${cardHTML(c,"pz")}</button>`).join("")}${Array.from({length:n-cs.length},()=>`<span class="cpslot"></span>`).join("")}</div>
+      ${ready||revealed?"":`<button class="rx" data-a="cpput" data-r="${k}" ${sel.length&&sel.length<=n-cs.length?"":"disabled"}>Put ${sel.length||""} here</button>`}</div>`; }).join("");
+  const vs=revealed&&S.result&&S.result.pairs?S.result.pairs.filter(x=>x.a===me.id||x.b===me.id).map(x=>{ const mine=x.a===me.id, o=P().find(q=>q.id===(mine?x.b:x.a)), w=mine?x.wa:x.wb, l=mine?x.wb:x.wa;
+      const d=(w-l)*(x.sweep?2:1)*(S.settings.ante|0); return `<div class="row between small"><span>vs ${esc(o?o.name:"?")}: rows ${w}-${l}${x.sweep?" (sweep)":""}</span><b class="${d>0?"gold":""}">${d>0?"+":""}${fmt(d)}</b></div>`; }).join(""):"";
+  return `${phTop("Pusoy (13 cards)")}
+    ${banner}${undoAskHTML()}
+    ${rowsHTML}
+    ${vs?`<div class="card" style="gap:4px">${vs}</div>`:""}
+    ${!ready&&!revealed&&left.length?`<div class="col" style="gap:4px"><span class="eyebrow">Your cards · ${left.length} left to place</span>
+      <div class="pzhand">${left.map(c=>`<button class="pzc ${sel.includes(c)?"sel":""}" data-a="cpsel" data-c="${c}" aria-pressed="${sel.includes(c)}" aria-label="${cardName(c)}">${cardHTML(c,"pz")}</button>`).join("")}</div></div>`:""}
+    ${foul&&!ready?`<div class="err" role="alert">Wrong order: the back must be at least as strong as the middle, and the middle at least as strong as the front.</div>`:""}
+    ${revealed?"":ready?`<button class="btn-ghost btn-big" data-a="cpunready" ${can?"":"disabled"}>Change my rows</button>`
+      :`<div class="grid2"><button class="btn-light btn-big" data-a="cpauto1" ${raw.length===13?"":"disabled"}>Auto-arrange</button><button class="btn-gold btn-big" data-a="cpready" ${can&&full&&!foul&&!S.prompt?"":"disabled"}>I'm ready</button></div>
+        ${placed.length?`<button class="linkbtn" style="align-self:center" data-a="cpclear">Take all cards back</button>`:""}`}
+    ${PH.pending?`<div class="small muted" style="text-align:center">Sending to the table…</div>`:""}
+    ${PH.err?`<div class="err" role="alert">${esc(PH.err)}</div>`:""}
+    <div class="row" style="justify-content:center;gap:10px;flex-wrap:wrap">${undoLink()}${S.lastHand?`<button class="linkbtn" data-a="prep">Last hand</button>`:""}<button class="linkbtn" data-a="pseatopen">Change seat</button><button class="linkbtn" data-a="pleave">Leave seat</button></div>`;
+}
 function tgHasQuadHand(h){ const cnt={}; (h||[]).forEach(c=>cnt[c[0]]=(cnt[c[0]]||0)+1); return Object.values(cnt).some(v=>v>=4); }
 function reslistHTML(me){
   const R=S.result; if(!R || !S.shown) return "";
@@ -2499,7 +2616,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.2";
+const APP_V="2026-12-06.3";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -2626,6 +2743,15 @@ document.addEventListener("click", e=>{
       case "pzclear": PH.pzSel=[]; render(); return;
       case "tgsel": { const c=el.dataset.c; PH.tgSel=PH.tgSel||[]; PH.tgSel=PH.tgSel.includes(c)?PH.tgSel.filter(x=>x!==c):[...PH.tgSel,c]; render(); return; }
       case "tgclear": PH.tgSel=[]; render(); return;
+      case "cpsel": { const c=el.dataset.c; PH.cpSel=PH.cpSel||[]; PH.cpSel=PH.cpSel.includes(c)?PH.cpSel.filter(x=>x!==c):[...PH.cpSel,c]; render(); return; }
+      case "cpput": { const k=el.dataset.r, n=k==="f"?3:5; if(PH.cp && (PH.cpSel||[]).length && PH.cp[k].length+PH.cpSel.length<=n){ PH.cp[k]=[...PH.cp[k],...PH.cpSel]; PH.cpSel=[]; } render(); return; }
+      case "cpback": { const c=el.dataset.c; if(PH.cp) ["b","m","f"].forEach(k=>PH.cp[k]=PH.cp[k].filter(x=>x!==c)); render(); return; }
+      case "cpclear": if(PH.cp){ PH.cp.b=[]; PH.cp.m=[]; PH.cp.f=[]; } PH.cpSel=[]; render(); return;
+      case "cpauto1": { const raw=(PH.hand&&PH.hand.r===S.round?PH.hand.c:null)||[]; const set=raw.length===13?cpAuto(raw):null; if(set){ PH.cp={r:S.round, ...set}; PH.cpSel=[]; } render(); return; }
+      case "cpready": case "cpunready": { if(PH.pending) return; const set=a==="cpready"?{b:PH.cp.b, m:PH.cp.m, f:PH.cp.f}:null;
+        PH.err=""; PH.pending=true; render();
+        Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:a==="cpready"?"cpset":"cpunset", set, at:Date.now()}).catch(()=>{});
+        clearTimeout(PH._t); PH._t=setTimeout(()=>{ if(PH.pending){ PH.pending=false; PH.err="That didn't reach the table. Check your connection and try again."; render(); } },8000); return; }
       case "tgsort": PH.tgByRank=!PH.tgByRank; render(); return;
       case "tgresp": { if(PH.pending) return; PH.pending=true; PH.err=""; render();
         Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"tgresp", v:el.dataset.v, at:Date.now()}).catch(()=>{});
@@ -2660,6 +2786,7 @@ document.addEventListener("click", e=>{
   }
   switch(a){
     case "actfor": ui.sheet={type:"actfor"}; render(); break;
+    case "cpauto": if(CARDMODE()==="cpoker" && S.cp && !S.cp.sets && !S.prompt){ cpActive().filter(q=>!S.cp.ready[q.id]).forEach(q=>{ const set=cpAuto(S.hands[q.id]); if(set){ addLog(q.name+"'s rows were arranged by the app."); cpSet(q.id,set); } }); commit(); } break;
     case "tgfor": if(CARDMODE()==="tongits" && S.turn>=0 && !S.result){ let err="";
       if(el.dataset.t==="fold"){ if(!tgResp(+el.dataset.i,"fold")) err="Not now"; }
       else if(el.dataset.t==="draw") err=tgAct("draw");
@@ -2746,6 +2873,7 @@ document.addEventListener("click", e=>{
       else if(st.blinds && st.bb+st.ante>=st.start) ui.setupError="Blinds plus pot money must be less than the starting points.";
       else if(S.draftPlayers.length<2) ui.setupError="You need at least 2 players.";
       else if(st.cards==="holdem" && S.draftPlayers.length>22) ui.setupError="Texas Hold'em with one deck fits up to 22 players.";
+      else if(st.cards==="cpoker" && S.draftPlayers.length>4) ui.setupError="Pusoy (13 cards) is for 2 to 4 players.";
       else if(st.cards==="tongits" && S.draftPlayers.length!==3) ui.setupError="Tong-its is for exactly 3 players.";
       else if(st.cards==="pusoy" && S.draftPlayers.length>4) ui.setupError="Pusoy Dos is for 2 to 4 players.";
       else if(st.cards==="lucky9" && S.draftPlayers.length>17) ui.setupError="Lucky 9 with one deck fits up to 17 players.";
@@ -2917,7 +3045,7 @@ function tvWatch(){
   if(S.code){ hostConnect(); publish(); }
 })();
 
-window.__poker={ev:{bestHand,handName,l9Score,cmpScore}, pz:{pzCombo,pzBeats,pzVal}, tg:{tgIsMeld,tgPoints,tgAct}, commit:()=>commit(), showdown:()=>{ startShowdown(); commit(); }, get Snd(){return Snd;}, get S(){return S;}, get PH(){return typeof PH!=="undefined"?PH:null;}, get NI(){return NI;}, act, beginBetting, award};
+window.__poker={ev:{bestHand,handName,l9Score,cmpScore}, pz:{pzCombo,pzBeats,pzVal}, tg:{tgIsMeld,tgPoints,tgAct}, cp:{cpAuto,cpFoul,eval3}, commit:()=>commit(), showdown:()=>{ startShowdown(); commit(); }, get Snd(){return Snd;}, get S(){return S;}, get PH(){return typeof PH!=="undefined"?PH:null;}, get NI(){return NI;}, act, beginBetting, award};
 })();
 </script>
 
