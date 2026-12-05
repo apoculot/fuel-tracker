@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E2219">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Poker">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="favicon-32.png">
+<title>Poker Points Tracker</title>
+<style>
+  :root{
+    --bg:#0E2219; --card:#16302A; --card2:#1E3D33; --line:#2C4A3F; --line2:#4A6A5E;
+    --text:#EEF3EF; --soft:#C9D8CF; --muted:#9FB8AA; --gold:#E3B54F; --gold-ink:#14231C;
+    --red-bg:#3A1F1F; --red-line:#6B3A33; --red-text:#F4B4A8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{min-height:100vh}
+  #app{max-width:480px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;min-height:100vh}
+  h1,h2,h3{margin:0;font-weight:700;letter-spacing:-0.01em}
+  h1{font-size:28px} h2{font-size:22px} h3{font-size:17px}
+  .eyebrow{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .muted{color:var(--muted)} .soft{color:var(--soft)} .gold{color:var(--gold)}
+  .small{font-size:12px} .row{display:flex;align-items:center;gap:10px} .between{justify-content:space-between}
+  .col{display:flex;flex-direction:column;gap:8px}
+  .card{background:var(--card);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  label{font-size:13px;font-weight:600;color:var(--soft)}
+  input{background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;font-size:18px;font-weight:700;padding:11px 12px;width:100%;min-width:0}
+  input:focus{outline:2px solid var(--gold);outline-offset:1px}
+  input.name{font-size:16px;font-weight:600;padding:9px 10px}
+  button{font:inherit;cursor:pointer;border:none;border-radius:12px;min-height:44px;padding:0 14px;font-weight:700;font-size:15px;color:var(--text);background:var(--card2)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .btn-gold{background:var(--gold);color:var(--gold-ink)}
+  .btn-light{background:var(--text);color:var(--bg)}
+  .btn-ghost{background:transparent;border:1px solid var(--line2);color:var(--text)}
+  .btn-outline-gold{background:transparent;border:1px solid var(--gold);color:var(--gold)}
+  .btn-red{background:var(--red-bg);border:1px solid var(--red-line);color:var(--red-text)}
+  .btn-big{min-height:56px;font-size:17px;border-radius:14px}
+  .icon-btn{width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;background:var(--card);color:var(--soft)}
+  .chip{min-height:36px;border-radius:999px;background:transparent;border:1px solid var(--line);color:var(--soft);font-size:13px;font-weight:600}
+  .err{color:var(--red-text);font-size:13px;font-weight:600}
+  .seat{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);border-radius:12px;border:1px solid transparent}
+  .seat.turn{background:var(--card2);border-color:var(--gold)}
+  .seat.dim{opacity:.5}
+  .seat .nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .seat .pts{min-width:64px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+  .badge{width:26px;height:26px;border-radius:999px;background:var(--line);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+  .badge.d{background:var(--gold);color:var(--bg)}
+  .stagebar{display:flex;gap:4px} .stagebar span{flex:1;height:6px;border-radius:3px;background:var(--line)} .stagebar span.on{background:var(--gold)}
+  .stagelabels{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:-6px}
+  .stagelabels .on{color:var(--text);font-weight:700}
+  .big-num{font-size:40px;font-weight:800;line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}
+  .panel{margin-top:auto;background:var(--card);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .overlay{position:fixed;inset:0;background:rgba(4,12,8,.72);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+  .sheet{width:100%;max-width:480px;background:var(--card);border-radius:24px 24px 0 0;padding:12px 20px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;max-height:92vh;overflow:auto}
+  .grab{align-self:center;width:40px;height:4px;border-radius:2px;background:var(--line)}
+  .explain{background:var(--bg);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.45}
+  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:8px;border-top:1px solid var(--line)}
+  .stats span{display:block} .stats .k{font-size:11px;color:var(--muted)} .stats .v{font-weight:700}
+  .pick{display:flex;align-items:center;gap:12px;padding:14px;background:var(--bg);border:1px solid var(--line);border-radius:14px;min-height:56px;text-align:left;width:100%;font-weight:600}
+  .pick.sel{border:2px solid var(--gold);background:#2A3E22}
+  .box{width:22px;height:22px;border-radius:6px;border:2px solid var(--line2);display:flex;align-items:center;justify-content:center;flex:none}
+  .pick.sel .box{background:var(--gold);border-color:var(--gold)}
+  .log{font-size:14px;line-height:1.5;color:var(--soft);display:flex;flex-direction:column;gap:4px}
+  .log .r{color:var(--gold);font-weight:700;margin-top:8px}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top));background:var(--text);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;font-size:14px;z-index:20;max-width:90vw;text-align:center}
+  .menu-item{width:100%;justify-content:flex-start;display:flex;text-align:left;background:var(--bg);min-height:52px}
+  a.menu-item{color:var(--text);text-decoration:none;display:flex;align-items:center;padding:0 14px;border-radius:12px;font-weight:700;min-height:52px}
+  a.switch{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);color:var(--text);text-decoration:none;font-weight:700;font-size:15px}
+</style>
+</head>
+<body>
+<noscript><div style="max-width:440px;margin:40px auto;padding:20px;font:16px/1.5 system-ui,sans-serif;color:#EEF3EF;background:#16302A;border-radius:16px">
+<h2 style="margin:0 0 8px">This viewer can't run the app</h2>
+<p style="margin:0">You're seeing a preview that has JavaScript turned off. Open this file in a full browser instead, such as Chrome on Android or a laptop.</p></div></noscript>
+<div id="app"></div>
+<div id="layer"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+try{ localStorage.setItem("poker-app-last","phone"); }catch(_){}
+</script>
+<script>
+(function(){
+"use strict";
+
+/* ---------- constants ---------- */
+const STAGES = ["Betting","Showdown"];
+const SHOW = STAGES.length-1;
+const DEAL_TEXT = [
+  ["Deal the cards","Deal each player their cards, face down."]
+];
+const MIN_START = 200, MIN_ANTE = 10, SAVE_KEY = "poker-points-tracker-v2";
+
+/* ---------- state ---------- */
+let S = freshState();
+let undoStack = [];
+let ui = {sheet:null, raiseTo:0, setupError:"", formError:""};
+
+function freshState(){
+  return {
+    screen:"setup",
+    settings:{start:1000, ante:20, minRaise:20},
+    draftPlayers:["Player 1","Player 2","Player 3","Player 4"],
+    players:[], dealer:0, round:0, stage:0, curBet:0, lastRaise:20, turn:-1,
+    prompt:null, result:null, log:[]
+  };
+}
+
+/* ---------- storage (wrapped: may be unavailable) ---------- */
+function save(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify({S, undoStack:undoStack.slice(-30)})); }catch(e){} }
+function load(){
+  try{ const raw = localStorage.getItem(SAVE_KEY); if(!raw) return null; return JSON.parse(raw); }catch(e){ return null; }
+}
+
+/* ---------- helpers ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n).toLocaleString("en-US");
+const P = () => S.players;
+const inGame = p => !p.out && !p.waiting;
+const inHand = p => inGame(p) && !p.folded;
+const canAct = p => inHand(p) && !p.allIn;
+const pot = () => P().reduce((a,p)=>a+p.total,0);
+function nextIdx(from, pred){
+  const n = P().length;
+  for(let i=1;i<=n;i++){ const j=(from+i)%n; if(pred(P()[j])) return j; }
+  return -1;
+}
+function snapshot(){ undoStack.push(JSON.stringify(S)); if(undoStack.length>60) undoStack.shift(); }
+function addLog(t){ S.log.push({r:S.round, t}); }
+function toast(msg){
+  const el=document.getElementById("toast"); el.textContent=msg; el.hidden=false;
+  clearTimeout(toast._t); toast._t=setTimeout(()=>{el.hidden=true;},2600);
+}
+
+/* ---------- game engine ---------- */
+function startGame(){
+  const st=S.settings;
+  const names=S.draftPlayers.map((n,i)=>n.trim()||("Player "+(i+1)));
+  S.players=names.map((name,i)=>({id:i,name,chips:st.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:false}));
+  S.dealer=0; S.round=0; S.log=[]; undoStack=[];
+  S.screen="game";
+  addLog("Game started: "+names.length+" players, "+fmt(st.start)+" points each.");
+  startHand();
+}
+
+function startHand(){
+  S.round++; S.stage=0; S.curBet=0; S.lastRaise=S.settings.minRaise; S.result=null; S.turn=-1;
+  P().forEach(p=>{
+    p.waiting=false;
+    if(p.chips<=0) p.out=true;
+    p.bet=0; p.total=0; p.folded=false; p.allIn=false; p.acted=false;
+  });
+  if(!P()[S.dealer] || P()[S.dealer].out) S.dealer = nextIdx(S.dealer, p=>!p.out);
+  const ante=S.settings.ante; let taken=0;
+  P().forEach(p=>{
+    if(p.out) return;
+    const a=Math.min(ante,p.chips); p.chips-=a; p.total+=a; taken+=a;
+    if(p.chips===0) p.allIn=true;
+  });
+  addLog("Round "+S.round+" — dealer: "+P()[S.dealer].name+". Pot money "+fmt(ante)+" taken from each player (pot "+fmt(taken)+").");
+  S.prompt={stage:0};
+  toast("Round "+S.round+": "+fmt(ante)+" taken from each player");
+}
+
+function beginBetting(){
+  S.prompt=null;
+  const actors=P().filter(canAct);
+  if(actors.length<=1){ endStreet(); return; }
+  S.turn=nextIdx(S.dealer, canAct);
+}
+
+function pay(p, amt){ amt=Math.max(0,Math.min(amt,p.chips)); p.chips-=amt; p.bet+=amt; p.total+=amt; if(p.chips===0) p.allIn=true; return amt; }
+
+function act(type, target){
+  snapshot();
+  const p=P()[S.turn], toCall=S.curBet-p.bet;
+  if(type==="fold"){ p.folded=true; addLog(p.name+" folded."); }
+  else if(type==="check"){ addLog(p.name+" checked."); }
+  else if(type==="call"){ const a=pay(p,toCall); addLog(p.name+(p.allIn?" called all-in with ":" called ")+fmt(a)+"."); }
+  else if(type==="raise"||type==="allin"){
+    if(type==="allin") target=p.bet+p.chips;
+    const before=S.curBet;
+    pay(p,target-p.bet);
+    if(p.bet>before){
+      const by=p.bet-before; if(by>=S.lastRaise) S.lastRaise=by;
+      S.curBet=p.bet;
+      P().forEach(o=>{ if(o!==p) o.acted=false; });
+      addLog(p.name+(type==="allin"?" went all-in to ":(before===0?" bet ":" raised to "))+fmt(p.bet)+".");
+    } else addLog(p.name+" went all-in with "+fmt(p.bet)+" (a call).");
+  }
+  p.acted=true;
+  afterAction();
+}
+
+function afterAction(){
+  const live=P().filter(inHand);
+  if(live.length===1){ winByFold(P().indexOf(live[0])); return; }
+  const nx=nextIdx(S.turn, p=>canAct(p) && (!p.acted || p.bet<S.curBet));
+  if(nx===-1) endStreet(); else S.turn=nx;
+}
+
+function endStreet(){
+  P().forEach(p=>{p.bet=0;p.acted=false;});
+  S.curBet=0; S.lastRaise=S.settings.minRaise; S.turn=-1;
+  S.stage++;
+  if(S.stage>=SHOW) startShowdown(); else S.prompt={stage:S.stage};
+}
+
+function buildPots(){
+  const contrib=P().filter(p=>p.total>0);
+  const levels=[...new Set(contrib.map(p=>p.total))].sort((a,b)=>a-b);
+  const pots=[]; let prev=0;
+  levels.forEach(L=>{
+    let amt=0; P().forEach(p=>{ amt+=Math.max(0,Math.min(p.total,L)-prev); });
+    const elig=P().map((p,i)=>i).filter(i=>inHand(P()[i]) && P()[i].total>=L);
+    if(amt>0){
+      const last=pots[pots.length-1];
+      if(last && last.elig.join()===elig.join()) last.amount+=amt;
+      else if(elig.length===0 && last) last.amount+=amt;
+      else pots.push({amount:amt, elig, winners:[]});
+    }
+    prev=L;
+  });
+  pots.forEach(pt=>{ if(pt.elig.length===1) pt.winners=[pt.elig[0]]; });
+  return pots;
+}
+
+function startShowdown(){
+  S.stage=SHOW; S.turn=-1;
+  S.result={type:"showdown", pots:buildPots()};
+  addLog("Showdown — everyone left shows their cards.");
+}
+
+function winByFold(i){
+  S.turn=-1;
+  S.result={type:"fold", pots:[{amount:pot(), elig:[i], winners:[i]}]};
+}
+
+function award(){
+  snapshot();
+  S.result.pots.forEach((pt,k)=>{
+    const ws=[...pt.winners].sort((a,b)=>((a-S.dealer-1+P().length*2)%P().length)-((b-S.dealer-1+P().length*2)%P().length));
+    const share=Math.floor(pt.amount/ws.length); let rem=pt.amount-share*ws.length;
+    ws.forEach(i=>{ let g=share; if(rem>0){g++;rem--;} P()[i].chips+=g; });
+    const label=S.result.pots.length>1?(k===0?"Main pot":"Side pot "+k)+" ":"Pot ";
+    addLog(label+fmt(pt.amount)+" → "+ws.map(i=>P()[i].name).join(" & ")+(ws.length>1?" (split)":"")+".");
+  });
+  P().forEach(p=>{ p.total=0; p.bet=0; if(p.chips<=0 && !p.waiting){ if(!p.out) addLog(p.name+" is out of points."); p.out=true; } });
+  S.result=null;
+  const alive=P().filter(p=>!p.out);
+  if(alive.length<=1){ S.screen="over"; addLog((alive[0]?alive[0].name:"Nobody")+" wins the game!"); return; }
+  S.dealer=nextIdx(S.dealer, p=>!p.out);
+  startHand();
+}
+
+function undo(){
+  if(!undoStack.length){ toast("Nothing to undo"); return; }
+  S=JSON.parse(undoStack.pop()); ui.sheet=null; toast("Undid last step"); commit();
+}
+
+/* ---------- rendering ---------- */
+const app=document.getElementById("app"), layer=document.getElementById("layer");
+const ICON={
+  undo:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+  menu:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
+  up:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+  down:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  x:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  check:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#14231C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+  play:'<svg width="12" height="12" viewBox="0 0 24 24" fill="#E3B54F" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>'
+};
+
+let rendering=false;
+function render(){
+  if(rendering) return; rendering=true;
+  try{ renderNow(); } finally { rendering=false; }
+}
+function renderNow(){
+  if(S.screen==="setup") app.innerHTML=renderSetup();
+  else if(S.screen==="game") app.innerHTML=renderGame();
+  else app.innerHTML=renderOver();
+  layer.innerHTML=renderLayer();
+}
+function commit(){ save(); render(); }
+
+function renderSetup(){
+  const st=S.settings;
+  const rows=S.draftPlayers.map((n,i)=>`
+    <div class="row" style="gap:6px">
+      <span class="badge ${i===0?"d":""}" title="${i===0?"First dealer":"Seat "+(i+1)}">${i===0?"D":i+1}</span>
+      <label for="pn${i}" style="position:absolute;left:-9999px">Player ${i+1} name</label>
+      <input class="name" id="pn${i}" data-in="pname" data-i="${i}" value="${esc(n)}" maxlength="20">
+      <button class="icon-btn" style="width:36px;height:40px;min-height:40px" data-a="pup" data-i="${i}" aria-label="Move ${esc(n)} up" ${i===0?"disabled":""}>${ICON.up}</button>
+      <button class="icon-btn" style="width:36px;height:40px;min-height:40px" data-a="pdown" data-i="${i}" aria-label="Move ${esc(n)} down" ${i===S.draftPlayers.length-1?"disabled":""}>${ICON.down}</button>
+      <button class="icon-btn" style="width:36px;height:40px;min-height:40px" data-a="pdel" data-i="${i}" aria-label="Remove ${esc(n)}">${ICON.x}</button>
+    </div>`).join("");
+  return `
+  <div class="row between" style="align-items:flex-end"><div class="col" style="gap:4px"><span class="eyebrow">New game</span><h1>Set up the table</h1></div><a class="switch" href="./?pick">Switch mode</a></div>
+  <div class="card">
+    <label for="st">Starting points (each player)</label>
+    <input id="st" type="number" inputmode="numeric" min="${MIN_START}" data-in="start" value="${st.start}">
+    <span class="small muted">Minimum ${MIN_START}. Everyone starts with the same amount.</span>
+  </div>
+  <div class="grid2">
+    <div class="card" style="padding:14px">
+      <label for="an">Pot money per round</label>
+      <input id="an" type="number" inputmode="numeric" min="${MIN_ANTE}" data-in="ante" value="${st.ante}">
+      <span class="small muted">Min ${MIN_ANTE}. Taken from everyone at the start of each round.</span>
+    </div>
+    <div class="card" style="padding:14px">
+      <label for="mr">Minimum raise</label>
+      <input id="mr" type="number" inputmode="numeric" min="1" data-in="minRaise" value="${st.minRaise}">
+      <span class="small muted">Smallest amount a bet or raise can add.</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row between"><label>Players · ${S.draftPlayers.length}</label>
+      <button class="btn-outline-gold" style="border-radius:999px;min-height:38px" data-a="padd">+ Add player</button></div>
+    <div class="col" style="gap:6px">${rows}</div>
+    <span class="small muted">Seat order is the turn order (clockwise). The first player deals first.</span>
+  </div>
+  ${ui.setupError?`<div class="err" role="alert">${esc(ui.setupError)}</div>`:""}
+  <button class="btn-gold btn-big" data-a="start">Start game</button>`;
+}
+
+function statusOf(p,i){
+  if(p.out) return "Out";
+  if(p.waiting) return "Joins next round";
+  if(p.folded) return "Folded";
+  if(p.allIn) return "All-in";
+  if(i===S.turn) return "Their turn";
+  if(S.stage<SHOW && p.bet>0) return "In: "+fmt(p.bet);
+  if(S.stage<SHOW && p.acted) return "Checked";
+  return "";
+}
+
+function renderGame(){
+  const toCallNow = S.turn>=0 ? S.curBet-P()[S.turn].bet : S.curBet;
+  const seats=P().map((p,i)=>{
+    const st=statusOf(p,i), turn=i===S.turn, dim=p.out||p.folded||p.waiting;
+    return `<div class="seat ${turn?"turn":""} ${dim?"dim":""}">
+      <span class="badge ${i===S.dealer?"d":""}">${i===S.dealer?"D":(turn?ICON.play:"")}</span>
+      <span class="nm" style="${p.folded?"text-decoration:line-through":""}">${esc(p.name)}</span>
+      <span class="small ${turn?"gold":"muted"}" style="${turn?"font-weight:700":""}">${st}</span>
+      <span class="pts">${fmt(p.chips)}</span></div>`;
+  }).join("");
+  let panel="";
+  if(S.turn>=0){
+    const p=P()[S.turn], toCall=S.curBet-p.bet;
+    const minT=minRaiseTarget(p), maxT=p.bet+p.chips;
+    const canRaise = maxT>=minT && maxT>S.curBet;
+    const callBtn = toCall<=0
+      ? `<button class="btn-light btn-big" data-a="ask" data-t="check">Check</button>`
+      : `<button class="btn-light btn-big" data-a="ask" data-t="call" style="display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1"><span>Call</span><span class="small">${fmt(Math.min(toCall,p.chips))}</span></button>`;
+    panel=`<div class="panel">
+      <div class="row between" style="align-items:baseline"><h3>${esc(p.name)}, your move</h3><span class="small muted">Points: ${fmt(p.chips)}</span></div>
+      <div class="grid3">
+        <button class="btn-red btn-big" data-a="ask" data-t="fold">Fold</button>
+        ${callBtn}
+        <button class="btn-gold btn-big" data-a="ask" data-t="raise" ${canRaise?"":"disabled"}>${S.curBet===0?"Bet":"Raise"}</button>
+      </div>
+      <button class="btn-outline-gold" data-a="ask" data-t="allin">All-in · ${fmt(p.chips)}</button>
+    </div>`;
+  }
+  return `
+  <div class="row between">
+    <div class="col" style="gap:2px"><span class="eyebrow">Round ${S.round}</span><h2>${STAGES[S.stage]}</h2></div>
+    <div class="row" style="gap:8px">
+      <button class="icon-btn" data-a="undo" aria-label="Undo last step" ${undoStack.length?"":"disabled"}>${ICON.undo}</button>
+      <button class="icon-btn" data-a="menu" aria-label="Menu">${ICON.menu}</button>
+    </div>
+  </div>
+  <div class="card row between" style="flex-direction:row;align-items:flex-end;padding:14px 16px">
+    <div class="col" style="gap:4px"><span class="small muted" style="font-weight:600">POT</span><span class="big-num">${fmt(pot())}</span></div>
+    <div class="col" style="gap:4px;align-items:flex-end"><span class="small muted" style="font-weight:600">${S.turn>=0?"TO CALL":"CURRENT BET"}</span><span style="font-size:22px;font-weight:800">${fmt(Math.max(0,toCallNow))}</span></div>
+  </div>
+  <div class="stagebar">${STAGES.map((s,i)=>`<span class="${i<=S.stage?"on":""}"></span>`).join("")}</div>
+  <div class="stagelabels"><span class="${S.stage===0?"on":""}">Betting</span><span class="${S.stage===SHOW?"on":""}">Showdown</span></div>
+  <div class="col" style="gap:6px">${seats}</div>
+  ${panel}`;
+}
+
+function minRaiseTarget(p){
+  return S.curBet===0 ? Math.max(S.settings.minRaise,1) : S.curBet+S.lastRaise;
+}
+
+function renderOver(){
+  const ranked=P().map(p=>p).sort((a,b)=>b.chips-a.chips);
+  return `
+  <div class="col" style="gap:4px"><span class="eyebrow">Game over · ${S.round} rounds</span><h1>${esc(ranked[0].name)} wins</h1></div>
+  <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><strong>${i+1}.</strong> ${esc(p.name)}</span><strong class="${i===0?"gold":""}">${fmt(p.chips)}</strong></div>`).join("")}</div>
+  <button class="btn-ghost" data-a="sheet" data-s="log">View game log</button>
+  <button class="btn-gold btn-big" data-a="newgame">New game</button>`;
+}
+
+/* ---- overlays ---- */
+function renderLayer(){
+  if(S.screen!=="setup" && S.prompt && !ui.sheet) return renderDeal();
+  if(S.screen==="game" && S.result && !ui.sheet) return renderResult();
+  if(!ui.sheet) return "";
+  const s=ui.sheet;
+  if(s.type==="action") return wrap(renderAction(s.t));
+  if(s.type==="menu") return wrap(renderMenu());
+  if(s.type==="log") return wrap(renderLog());
+  if(s.type==="ante") return wrap(renderAnteEdit());
+  if(s.type==="addp") return wrap(renderAddPlayer());
+  if(s.type==="confirm") return wrap(renderConfirm(s));
+  return "";
+}
+function wrap(inner){ return `<div class="overlay" data-a="closebg"><div class="sheet" role="dialog" aria-modal="true"><span class="grab"></span>${inner}</div></div>`; }
+
+function renderDeal(){
+  const [title,desc]=DEAL_TEXT[S.prompt.stage];
+  const actors=P().filter(canAct).length;
+  const noBet=actors<=1;
+  const first=noBet?null:P()[nextIdx(S.dealer, canAct)];
+  return `<div class="overlay"><div class="sheet" role="dialog" aria-modal="true"><span class="grab"></span>
+    <span class="eyebrow gold">Dealer: ${esc(P()[S.dealer].name)} · ${STAGES[S.prompt.stage]}</span>
+    <h2>${title}</h2>
+    <div class="explain"><span class="soft">${desc}</span>
+      ${S.prompt.stage===0?`<span class="soft">Pot money of ${fmt(S.settings.ante)} has already been taken from each player. Pot is now <strong class="gold">${fmt(pot())}</strong>.</span>`:`<span class="soft">Pot so far: <strong class="gold">${fmt(pot())}</strong>.</span>`}
+      ${noBet?`<span class="soft">No betting this round: everyone is already all-in from the pot money. Deal, then go straight to the showdown.</span>`:`<span class="soft">First to act: <strong>${esc(first.name)}</strong>.</span>`}
+    </div>
+    <div class="grid2">
+      <button class="btn-ghost btn-big" data-a="undo" ${undoStack.length?"":"disabled"}>Undo</button>
+      <button class="btn-gold btn-big" data-a="dealt">${noBet?"Continue":"Start betting"}</button>
+    </div>
+  </div></div>`;
+}
+
+function renderResult(){
+  const r=S.result;
+  if(r.type==="fold"){
+    const w=P()[r.pots[0].winners[0]];
+    return `<div class="overlay"><div class="sheet" role="dialog" aria-modal="true"><span class="grab"></span>
+      <span class="eyebrow gold">Round ${S.round} · Everyone else folded</span>
+      <h2>${esc(w.name)} wins ${fmt(r.pots[0].amount)}</h2>
+      <div class="explain"><span class="soft">No need to show cards. ${esc(w.name)}'s points go from ${fmt(w.chips)} to <strong class="gold">${fmt(w.chips+r.pots[0].amount)}</strong>.</span></div>
+      ${nextRoundBox()}
+      <div class="grid2"><button class="btn-ghost btn-big" data-a="undo">Undo</button>
+      <button class="btn-gold btn-big" data-a="award">Next round</button></div>
+    </div></div>`;
+  }
+  const multi=r.pots.length>1;
+  const potsHtml=r.pots.map((pt,k)=>`
+    <div class="col">
+      <div class="row between"><span class="small muted" style="font-weight:700">${multi?(k===0?"MAIN POT":"SIDE POT "+k):"POT TO AWARD"}</span><span style="font-size:24px;font-weight:800" class="gold">${fmt(pt.amount)}</span></div>
+      ${pt.elig.map(i=>{const sel=pt.winners.includes(i);return `<button class="pick ${sel?"sel":""}" data-a="pickwin" data-k="${k}" data-i="${i}" aria-pressed="${sel}">
+        <span class="box">${sel?ICON.check:""}</span><span style="flex:1">${esc(P()[i].name)}</span><span class="small muted">${fmt(P()[i].chips)}</span></button>`;}).join("")}
+      ${pt.elig.length===1?`<span class="small muted">Only ${esc(P()[pt.elig[0]].name)} put in enough for this pot, so it goes back to them.</span>`:""}
+    </div>`).join("");
+  const ready=r.pots.every(pt=>pt.winners.length>0);
+  const folded=P().filter(p=>inGame(p)&&p.folded).map(p=>esc(p.name));
+  return `<div class="overlay"><div class="sheet" role="dialog" aria-modal="true"><span class="grab"></span>
+    <span class="eyebrow gold">Round ${S.round} · Showdown</span>
+    <h2>Who won the pot?</h2>
+    <span class="soft" style="font-size:14px">Compare the physical cards, then tap the winner. Tap two or more players to split.${multi?" Someone went all-in, so there is more than one pot.":""}</span>
+    ${potsHtml}
+    ${folded.length?`<span class="small muted">${folded.join(", ")} folded, so can't win.</span>`:""}
+    ${nextRoundBox()}
+    <div class="grid2"><button class="btn-ghost btn-big" data-a="undo">Undo</button>
+    <button class="btn-gold btn-big" data-a="award" ${ready?"":"disabled"}>Next round</button></div>
+  </div></div>`;
+}
+
+function nextRoundBox(){
+  return `<div class="row between" style="background:var(--bg);border-radius:12px;padding:10px 12px">
+    <label for="nextAnte" style="flex:1">Pot money next round</label>
+    <input id="nextAnte" type="number" inputmode="numeric" min="${MIN_ANTE}" data-in="ante" value="${S.settings.ante}" style="width:96px;font-size:16px;padding:8px 10px;text-align:center">
+  </div>`;
+}
+
+function renderAction(t){
+  const p=P()[S.turn], toCall=Math.max(0,S.curBet-p.bet), P0=pot();
+  let title="", tag="", lines=[], payAmt=0;
+  if(t==="fold"){ tag="FOLD"; title=`${esc(p.name)} folds`;
+    lines.push(`${esc(p.name)} gives up this round. The ${fmt(p.total)} points already put in stay in the pot.`,
+               `${esc(p.name)} can't win this pot and sits out until the next round.`); }
+  if(t==="check"){ tag="CHECK"; title=`${esc(p.name)} checks`;
+    lines.push(`Nobody has bet yet, so ${esc(p.name)} passes without paying anything and stays in.`,
+               `If someone bets later, ${esc(p.name)} will get another turn to call, raise or fold.`); }
+  if(t==="call"){ payAmt=Math.min(toCall,p.chips); tag="CALL"; title=`${esc(p.name)} calls ${fmt(payAmt)}`;
+    lines.push(payAmt<toCall
+      ? `${esc(p.name)} doesn't have enough to match ${fmt(toCall)}, so this puts in all ${fmt(payAmt)} points (all-in). ${esc(p.name)} can only win back what they matched from each player.`
+      : `${esc(p.name)} matches the current bet by paying ${fmt(payAmt)} and stays in the round.`); }
+  if(t==="allin"){ payAmt=p.chips; tag="ALL-IN"; title=`${esc(p.name)} goes all-in`;
+    lines.push(`${esc(p.name)} puts in every remaining point: ${fmt(payAmt)}.`,
+               `${esc(p.name)} stays in to the end but can't bet again, and can only win up to what they matched from each other player.`); }
+  let raiseCtl="";
+  if(t==="raise"){
+    const minT=minRaiseTarget(p), maxT=p.bet+p.chips;
+    if(!ui.raiseTo||ui.raiseTo<minT) ui.raiseTo=Math.min(minT,maxT);
+    const T=ui.raiseTo; payAmt=T-p.bet;
+    const isBet=S.curBet===0;
+    tag=isBet?"BET":"RAISE"; title=`${esc(p.name)} ${isBet?"bets":"raises to"} ${fmt(T)}`;
+    lines.push(isBet
+      ? `${esc(p.name)} bets ${fmt(T)}. Everyone else must pay ${fmt(T)} to stay in, raise, or fold.`
+      : `${esc(p.name)} matches the bet of ${fmt(S.curBet)}${p.bet>0?` (already has ${fmt(p.bet)} in)`:""} and adds ${fmt(T-S.curBet)} more. Everyone still in must match ${fmt(T)}, raise again, or fold.`);
+    const half=Math.max(minT,Math.min(maxT,S.curBet+Math.round(P0/2)));
+    const full=Math.max(minT,Math.min(maxT,S.curBet+P0));
+    raiseCtl=`
+    <div class="row">
+      <button class="icon-btn" style="width:52px;height:52px;background:var(--bg);font-size:24px;color:var(--text)" data-a="rstep" data-d="-1" aria-label="Lower amount">−</button>
+      <label for="rt" style="position:absolute;left:-9999px">${isBet?"Bet":"Raise to"}</label>
+      <input id="rt" type="number" inputmode="numeric" data-in="raiseTo" value="${T}" min="${minT}" max="${maxT}" style="text-align:center;font-size:24px;border-color:var(--gold)">
+      <button class="icon-btn" style="width:52px;height:52px;background:var(--bg);font-size:24px;color:var(--text)" data-a="rstep" data-d="1" aria-label="Raise amount">+</button>
+    </div>
+    <div class="grid3">
+      <button class="chip" data-a="rset" data-v="${minT}">Min ${fmt(minT)}</button>
+      <button class="chip" data-a="rset" data-v="${half}">½ pot</button>
+      <button class="chip" data-a="rset" data-v="${full}">Pot</button>
+    </div>
+    <span class="small muted">Allowed: ${fmt(minT)} to ${fmt(maxT)}. ${isBet?"":"This is the total "+esc(p.name)+" has bet this round."}</span>`;
+  }
+  const after=p.chips-payAmt;
+  return `
+    <div class="col" style="gap:4px"><span class="eyebrow gold">${tag}</span><h2 id="atitle">${title}</h2></div>
+    ${raiseCtl}
+    <div class="explain"><span style="font-weight:700">What this means</span>
+      ${lines.map(l=>`<span class="soft">${l}</span>`).join("")}
+      <div class="stats">
+        <div><span class="k">Pays now</span><span class="v">${fmt(payAmt)}</span></div>
+        <div><span class="k">Points</span><span class="v">${fmt(p.chips)} → ${fmt(after)}</span></div>
+        <div><span class="k">Pot becomes</span><span class="v gold">${fmt(P0+payAmt)}</span></div>
+      </div>
+    </div>
+    ${ui.formError?`<div class="err" role="alert">${esc(ui.formError)}</div>`:""}
+    <div class="grid2">
+      <button class="btn-ghost btn-big" data-a="close">Cancel</button>
+      <button class="btn-gold btn-big" data-a="go" data-t="${t}">Go</button>
+    </div>`;
+}
+
+function renderMenu(){
+  return `<h2>Menu</h2>
+    <div class="col">
+      <button class="menu-item" data-a="sheet" data-s="log">Game log</button>
+      <button class="menu-item" data-a="sheet" data-s="ante">Change pot money (now ${fmt(S.settings.ante)})</button>
+      <button class="menu-item" data-a="sheet" data-s="addp">Add a player</button>
+      <button class="menu-item" data-a="askend">End game and show standings</button>
+      <a class="menu-item" href="./?pick">Switch mode (one phone / iPad / iPad + phones)</a>
+      <button class="menu-item" data-a="asknew" style="color:var(--red-text)">Start a new game</button>
+    </div>
+    <button class="btn-ghost btn-big" data-a="close">Close</button>`;
+}
+function renderLog(){
+  let last=-1; const items=S.log.slice().map(e=>{ let h=""; if(e.r!==last){ last=e.r; if(e.r>0) h+=`<span class="r">Round ${e.r}</span>`; } return h+`<span>${esc(e.t)}</span>`; }).join("");
+  return `<h2>Game log</h2><div class="log">${items||"<span>No actions yet.</span>"}</div><button class="btn-ghost btn-big" data-a="close">Close</button>`;
+}
+function renderAnteEdit(){
+  return `<h2>Pot money per round</h2>
+    <span class="soft" style="font-size:14px">The new amount is taken from every player at the start of the next round. Minimum ${MIN_ANTE}.</span>
+    <input id="anteEdit" type="number" inputmode="numeric" min="${MIN_ANTE}" value="${S.settings.ante}" aria-label="Pot money per round">
+    ${ui.formError?`<div class="err" role="alert">${esc(ui.formError)}</div>`:""}
+    <div class="grid2"><button class="btn-ghost btn-big" data-a="close">Cancel</button><button class="btn-gold btn-big" data-a="saveante">Save</button></div>`;
+}
+function renderAddPlayer(){
+  return `<h2>Add a player</h2>
+    <span class="soft" style="font-size:14px">They join at the end of the seat order with ${fmt(S.settings.start)} points and start playing next round.</span>
+    <input id="newName" class="name" maxlength="20" placeholder="Name" aria-label="Player name">
+    <div class="grid2"><button class="btn-ghost btn-big" data-a="close">Cancel</button><button class="btn-gold btn-big" data-a="saveplayer">Add</button></div>`;
+}
+function renderConfirm(s){
+  return `<h2>${s.title}</h2><span class="soft" style="font-size:14px">${s.body}</span>
+    <div class="grid2"><button class="btn-ghost btn-big" data-a="close">Cancel</button><button class="btn-gold btn-big" data-a="${s.go}">${s.goLabel}</button></div>`;
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", e=>{
+  const el=e.target.closest("[data-a]"); if(!el) return;
+  const a=el.dataset.a, i=+el.dataset.i;
+  if(a==="closebg"){ if(e.target===el){ ui.sheet=null; ui.formError=""; render(); } return; }
+  switch(a){
+    case "padd": S.draftPlayers.push("Player "+(S.draftPlayers.length+1)); commit(); break;
+    case "pdel": if(S.draftPlayers.length<=2){ ui.setupError="You need at least 2 players."; render(); break; } S.draftPlayers.splice(i,1); ui.setupError=""; commit(); break;
+    case "pup": { const d=S.draftPlayers; [d[i-1],d[i]]=[d[i],d[i-1]]; commit(); break; }
+    case "pdown": { const d=S.draftPlayers; [d[i+1],d[i]]=[d[i],d[i+1]]; commit(); break; }
+    case "start": {
+      const st=S.settings;
+      if(!(st.start>=MIN_START)) ui.setupError="Starting points must be at least "+MIN_START+".";
+      else if(!(st.ante>=MIN_ANTE)) ui.setupError="Pot money must be at least "+MIN_ANTE+".";
+      else if(st.ante>=st.start) ui.setupError="Pot money must be less than the starting points.";
+      else if(!(st.minRaise>=1)) ui.setupError="Minimum raise must be at least 1.";
+      else if(S.draftPlayers.length<2) ui.setupError="You need at least 2 players.";
+      else { ui.setupError=""; startGame(); commit(); break; }
+      render(); break;
+    }
+    case "dealt": snapshot(); beginBetting(); commit(); break;
+    case "ask": ui.sheet={type:"action", t:el.dataset.t}; ui.raiseTo=0; ui.formError=""; render(); break;
+    case "rstep": { const p=P()[S.turn]; const step=Math.max(S.settings.minRaise,1); const minT=minRaiseTarget(p), maxT=p.bet+p.chips;
+      ui.raiseTo=Math.max(minT,Math.min(maxT,(ui.raiseTo||minT)+step*(+el.dataset.d))); ui.formError=""; render(); break; }
+    case "rset": ui.raiseTo=+el.dataset.v; ui.formError=""; render(); break;
+    case "go": {
+      const t=el.dataset.t;
+      if(t==="raise"){
+        const p=P()[S.turn], minT=minRaiseTarget(p), maxT=p.bet+p.chips, T=ui.raiseTo;
+        if(!(T>=minT && T<=maxT)){ ui.formError="Enter an amount from "+fmt(minT)+" to "+fmt(maxT)+"."; render(); break; }
+        if(T===maxT){ ui.sheet=null; act("allin"); commit(); break; }
+        ui.sheet=null; act("raise",T); commit(); break;
+      }
+      ui.sheet=null; act(t); commit(); break;
+    }
+    case "close": ui.sheet=null; ui.formError=""; render(); break;
+    case "undo": undo(); break;
+    case "menu": ui.sheet={type:"menu"}; render(); break;
+    case "sheet": ui.sheet={type:el.dataset.s}; ui.formError=""; render(); break;
+    case "pickwin": {
+      const pt=S.result.pots[+el.dataset.k]; const ix=pt.winners.indexOf(i);
+      if(ix>=0) pt.winners.splice(ix,1); else pt.winners.push(i);
+      commit(); break;
+    }
+    case "award": {
+      if(!(S.settings.ante>=MIN_ANTE)){ toast("Pot money must be at least "+MIN_ANTE); break; }
+      award(); commit(); break;
+    }
+    case "saveante": {
+      const v=+document.getElementById("anteEdit").value;
+      if(!(v>=MIN_ANTE)){ ui.formError="Pot money must be at least "+MIN_ANTE+"."; render(); break; }
+      S.settings.ante=Math.floor(v); addLog("Pot money changed to "+fmt(S.settings.ante)+" from next round."); ui.sheet=null; ui.formError=""; toast("Pot money set to "+fmt(S.settings.ante)+" from next round"); commit(); break;
+    }
+    case "saveplayer": {
+      const n=(document.getElementById("newName").value||"").trim()||("Player "+(P().length+1));
+      snapshot();
+      P().push({id:Date.now(),name:n,chips:S.settings.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:true});
+      addLog(n+" joined with "+fmt(S.settings.start)+" points (plays from next round).");
+      ui.sheet=null; toast(n+" joins next round"); commit(); break;
+    }
+    case "askend": ui.sheet={type:"confirm", title:"End the game?", body:"This stops the game and shows the standings. Points in the current pot go back to the players who put them in.", go:"endgame", goLabel:"End game"}; render(); break;
+    case "endgame": {
+      snapshot();
+      P().forEach(p=>{ p.chips+=p.total; p.total=0; p.bet=0; });
+      S.prompt=null; S.result=null; S.turn=-1; S.screen="over"; addLog("Game ended early."); ui.sheet=null; commit(); break;
+    }
+    case "asknew": ui.sheet={type:"confirm", title:"Start a new game?", body:"The current game will be cleared. This can't be undone.", go:"newgame", goLabel:"New game"}; render(); break;
+    case "newgame": {
+      const keep=S.screen!=="setup"?P().map(p=>p.name):S.draftPlayers; const st={...S.settings};
+      S=freshState(); S.settings=st; S.draftPlayers=keep; undoStack=[]; ui.sheet=null;
+      try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+      render(); break;
+    }
+  }
+});
+
+document.addEventListener("input", e=>{
+  const el=e.target, k=el.dataset.in; if(!k) return;
+  if(k==="pname"){ S.draftPlayers[+el.dataset.i]=el.value; save(); return; }
+  if(k==="start"||k==="ante"||k==="minRaise"){ S.settings[k]=Math.floor(+el.value); save(); return; }
+  if(k==="raiseTo"){ ui.raiseTo=Math.floor(+el.value); ui.formError=""; }
+});
+document.addEventListener("change", e=>{
+  if(e.target.dataset.in==="raiseTo") setTimeout(()=>{ if(ui.sheet && ui.sheet.t==="raise") render(); },0);
+});
+
+/* ---------- boot ---------- */
+(function boot(){
+  const s=load();
+  if(s && s.S){ S=s.S; undoStack=s.undoStack||[]; if(S.screen!=="setup") setTimeout(()=>toast("Saved game restored"),300); }
+  render();
+})();
+
+window.__poker={get S(){return S;}, act, beginBetting, award};
+})();
+</script>
+
+<script>
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
+}
+</script>
+</body>
+</html>

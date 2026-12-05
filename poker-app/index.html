@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E2219">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Poker">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="favicon-32.png">
+<title>Poker Tracker</title>
+<style>
+  /*
+    VOICE: calm, game-night friendly, no clutter
+    IDEA: the box lid of a poker set: felt green, gold chip
+    PICTURE: the chip icon, then three ways to play, each with a small device drawing
+    COLOUR and TYPE: felt green ground, gold accent, system sans
+    LAYOUT: one column on phones, three cards side by side on an iPad
+  */
+  :root{--bg:#0E2219;--card:#16302A;--card2:#1E3D33;--line:#2C4A3F;--line2:#4A6A5E;--text:#EEF3EF;--soft:#C9D8CF;--muted:#9FB8AA;--gold:#E3B54F;--gold-ink:#14231C}
+  *{box-sizing:border-box;min-width:0}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;-webkit-tap-highlight-color:transparent}
+  main{max-width:1040px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) max(18px,4vw) calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:22px}
+  header{display:flex;align-items:center;gap:16px}
+  header img{width:64px;height:64px;border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  h1{margin:0;font-size:clamp(28px,4vw,40px);line-height:1.1;text-wrap:balance}
+  .sub{color:var(--soft);margin:2px 0 0}
+  .modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .mode{display:flex;flex-direction:column;gap:10px;background:var(--card);border:2px solid transparent;border-radius:20px;padding:18px;color:var(--text);text-decoration:none;min-height:44px;transition:border-color .15s}
+  .mode:hover,.mode:focus-visible{border-color:var(--gold);outline:none}
+  .mode.last{border-color:var(--line2)}
+  .mode svg{width:100%;height:110px;display:block}
+  .mode h2{margin:0;font-size:21px}
+  .mode p{margin:0;color:var(--soft);font-size:15px}
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+  .tag{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--card2);color:var(--soft)}
+  .tag.on{background:var(--gold);color:var(--gold-ink)}
+  .tag.net{background:#1F3550;color:#BFD6F5}
+  .join{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--card);border-radius:18px;padding:14px 18px}
+  .join a{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:12px;background:var(--gold);color:var(--gold-ink);font-weight:800;text-decoration:none}
+  .hint{color:var(--muted);font-size:14px;margin:0}
+  @media (prefers-reduced-motion:reduce){.mode{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon-180.png" alt="">
+    <div><h1>How are you playing tonight?</h1><p class="sub">Poker Tracker keeps the points, turns and pot. Use real cards on the table.</p></div>
+  </header>
+
+  <div class="modes" id="modes">
+    <a class="mode" href="phone.html" data-mode="phone">
+      <svg viewBox="0 0 300 110" aria-hidden="true">
+        <rect x="118" y="6" width="64" height="98" rx="12" fill="#0E2219" stroke="#E3B54F" stroke-width="3"/>
+        <rect x="128" y="22" width="44" height="10" rx="3" fill="#E3B54F"/>
+        <rect x="128" y="40" width="44" height="7" rx="3" fill="#4A6A5E"/><rect x="128" y="52" width="44" height="7" rx="3" fill="#4A6A5E"/><rect x="128" y="64" width="44" height="7" rx="3" fill="#4A6A5E"/>
+        <path d="M60 60 q30 -30 50 -8" fill="none" stroke="#9FB8AA" stroke-width="3" stroke-dasharray="6 6"/><path d="M240 60 q-30 -30 -50 -8" fill="none" stroke="#9FB8AA" stroke-width="3" stroke-dasharray="6 6"/>
+      </svg>
+      <h2>One phone</h2>
+      <p>Pass a single phone around the table. Each player taps their move on their turn.</p>
+      <div class="tags"><span class="tag">Works offline</span><span class="tag on" hidden data-progress>Game in progress</span></div>
+    </a>
+
+    <a class="mode" href="table.html" data-mode="table">
+      <svg viewBox="0 0 300 110" aria-hidden="true">
+        <rect x="60" y="8" width="180" height="94" rx="12" fill="#0E2219" stroke="#E3B54F" stroke-width="3"/>
+        <ellipse cx="150" cy="55" rx="58" ry="28" fill="#1E5E3F" stroke="#5A3A22" stroke-width="5"/>
+        <rect x="132" y="84" width="36" height="12" rx="3" fill="#4A6A5E"/><rect x="132" y="14" width="36" height="12" rx="3" fill="#4A6A5E"/>
+        <rect x="68" y="48" width="14" height="16" rx="3" fill="#4A6A5E"/><rect x="218" y="48" width="14" height="16" rx="3" fill="#4A6A5E"/>
+      </svg>
+      <h2>iPad table</h2>
+      <p>The iPad lies in the middle. Everyone plays from their own seat on the screen.</p>
+      <div class="tags"><span class="tag">Works offline</span><span class="tag on" hidden data-progress>Game in progress</span></div>
+    </a>
+
+    <a class="mode" href="live.html" data-mode="live">
+      <svg viewBox="0 0 300 110" aria-hidden="true">
+        <rect x="90" y="18" width="120" height="76" rx="10" fill="#0E2219" stroke="#E3B54F" stroke-width="3"/>
+        <ellipse cx="150" cy="56" rx="40" ry="20" fill="#1E5E3F" stroke="#5A3A22" stroke-width="4"/>
+        <rect x="22" y="30" width="34" height="56" rx="7" fill="#0E2219" stroke="#9FB8AA" stroke-width="2.5"/><rect x="29" y="70" width="20" height="8" rx="2" fill="#E3B54F"/>
+        <rect x="244" y="30" width="34" height="56" rx="7" fill="#0E2219" stroke="#9FB8AA" stroke-width="2.5"/><rect x="251" y="70" width="20" height="8" rx="2" fill="#E3B54F"/>
+        <path d="M60 58 h24 M216 58 h24" stroke="#9FB8AA" stroke-width="2.5" stroke-dasharray="4 4"/>
+      </svg>
+      <h2>iPad + phones</h2>
+      <p>The iPad shows the table. Each player plays privately from their own phone.</p>
+      <div class="tags"><span class="tag net">Needs internet</span><span class="tag on" hidden data-progress>Game in progress</span></div>
+    </a>
+  </div>
+
+  <div class="join">
+    <div><strong>Joining someone else's table?</strong><p class="hint">Scan the QR code on their iPad, or tap here and type the table code.</p></div>
+    <a href="live.html?join">Join with a code</a>
+  </div>
+
+  <p class="hint">Add it to your Home Screen for one tap next time: in Safari tap Share, then Add to Home Screen. The two offline modes then work with no internet.</p>
+</main>
+<script>
+{
+  const KEYS={phone:"poker-points-tracker-v2", table:"poker-table-v1", live:"poker-live-v1"};
+  const inProgress=m=>{ try{ const o=JSON.parse(localStorage.getItem(KEYS[m])); return !!(o && o.S && o.S.screen==="game"); }catch(_){ return false; } };
+  let last=null; try{ last=localStorage.getItem("poker-app-last"); }catch(_){}
+  const pick=new URLSearchParams(location.search).has("pick");
+  // Opening the app goes straight back to a game in progress, unless "Switch mode" was tapped.
+  if(!pick && last && KEYS[last] && inProgress(last)) location.replace(last+".html");
+  document.querySelectorAll(".mode").forEach(a=>{
+    const m=a.dataset.mode;
+    if(inProgress(m)) a.querySelector("[data-progress]").hidden=false;
+    if(m===last) a.classList.add("last");
+  });
+}
+</script>
+<script>
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
+}
+</script>
+</body>
+</html>
