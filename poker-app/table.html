@@ -133,7 +133,9 @@
     background:radial-gradient(circle,var(--cc) 0 50%,rgba(255,255,255,.92) 51% 57%,var(--cc) 58%);box-shadow:0 2px 0 rgba(0,0,0,.35),0 4px 8px rgba(0,0,0,.4)}
   .fxchip{left:-15px;top:-15px;will-change:transform}
   .betstack{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;pointer-events:none;transition:opacity .15s}
-  .betstack .stk{position:relative;width:30px;height:44px}
+  .betstack .stk,.potpiles .stk{position:relative;width:30px;display:inline-block}
+  .piles{display:flex;gap:3px;align-items:flex-end}
+  .potpiles{display:flex;gap:7px;align-items:flex-end;justify-content:center;min-height:34px;margin:2px 0 4px}
   .betstack .stk i{left:0}
   .betstack b{color:var(--gold);font-weight:800;font-size:15px;background:rgba(10,30,20,.62);border-radius:999px;padding:2px 9px;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
@@ -474,7 +476,7 @@ function renderGame(){
     </div>
   </div>
   <div class="tablearea" style="--s:${sc}">
-    <div class="felt"><div class="potbox">${center}</div></div>
+    <div class="felt"><div class="potbox">${S.result?"":potPilesHTML(pot())}${center}</div></div>
     ${seats}
   </div>`;
 }
@@ -790,7 +792,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-05.7";
+const APP_V="2026-12-05.8";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -813,7 +815,11 @@ const FXR=(()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matc
 const CHIPCOL=[[500,"#7B3FBF"],[100,"#202020"],[25,"#2E8B57"],[5,"#C0392B"],[1,"#ECE6D6"]];
 function chipColors(amount,max){ const out=[]; let a=Math.max(1,Math.floor(amount)||1); for(const [v,c] of CHIPCOL){ while(a>=v && out.length<max){ out.push(c); a-=v; } } return out.length?out:["#ECE6D6"]; }
 const chipEdge=c=>c==="#ECE6D6"?"#2F6FB5":"rgba(255,255,255,.85)";
-function stackHTML(amount){ return `<span class="stk">${chipColors(amount,4).map((c,k)=>`<i style="--cc:${c};--ce:${chipEdge(c)};bottom:${k*4}px"></i>`).join("")}</span><b>${fmt(amount)}</b>`; }
+function chipGroups(amount,max){ const g=[]; chipColors(amount,max).forEach(c=>{ const x=g.find(y=>y.c===c); if(x) x.n++; else g.push({c,n:1}); }); return g; }
+function pileHTML(x,cap){ const n=Math.min(x.n,cap); return `<span class="stk" data-c="${x.c}" style="height:${30+(n-1)*5}px">${Array.from({length:n},(_,k)=>`<i style="--cc:${x.c};--ce:${chipEdge(x.c)};bottom:${k*5}px"></i>`).join("")}</span>`; }
+function stackHTML(amount){ return `<span class="piles">${chipGroups(amount,8).map(x=>pileHTML(x,5)).join("")}</span><b>${fmt(amount)}</b>`; }
+function potPilesHTML(amount){ if(!(amount>0)) return ""; return `<div class="potpiles" aria-hidden="true">${chipGroups(amount,18).map(x=>pileHTML(x,6)).join("")}</div>`; }
+function pileTarget(box,c){ if(!box) return null; const col=box.querySelector('.stk[data-c="'+c+'"]'); if(col && col.lastElementChild) return centerOf(col.lastElementChild); return centerOf(box); }
 let fxLayer=null;
 function fxL(){ if(!fxLayer||!fxLayer.isConnected){ fxLayer=document.createElement("div"); fxLayer.id="fx"; fxLayer.setAttribute("aria-hidden","true"); document.body.appendChild(fxLayer); } return fxLayer; }
 const centerOf=el=>{ const r=el.getBoundingClientRect(); return {x:r.left+r.width/2, y:r.top+r.height/2}; };
@@ -832,7 +838,8 @@ function tossChips(from,to,colors,o){
   if(FXR) return 0; o=o||{}; const dur=o.dur||640, step=o.step||85, arc=o.arc==null?95:o.arc, delay=o.delay||0;
   colors.forEach((c,k)=>{
     const d=document.createElement("i"); d.className="fxchip"; d.style.setProperty("--cc",c); d.style.setProperty("--ce",chipEdge(c)); d.style.opacity="0"; fxL().appendChild(d);
-    const tx=to.x+(Math.random()-.5)*12, ty=to.y+(Math.random()-.5)*8, mx=(from.x+tx)/2, my=Math.min(from.y,ty)-arc, rot=(Math.random()<.5?-1:1)*(300+Math.random()*420);
+    const tt=(typeof to==="function"?to(c,k):to)||{x:from.x,y:from.y};
+    const tx=tt.x+(Math.random()-.5)*4, ty=tt.y-(Math.random()*3), mx=(from.x+tx)/2, my=Math.min(from.y,ty)-arc, rot=(Math.random()<.5?-1:1)*(300+Math.random()*420);
     const a=d.animate([
       {transform:`translate(${from.x}px,${from.y}px) scale(.85) rotate(0deg)`, opacity:0},
       {transform:`translate(${from.x}px,${from.y}px) scale(.9) rotate(0deg)`, opacity:1, offset:.06},
@@ -856,10 +863,10 @@ function chipFX(seatSel){
       const pb=prev[p.id]||0;
       if(p.bet>pb){
         const seat=document.querySelector(seatSel+'[data-seat="'+i+'"]'), spot=document.querySelector('.betstack[data-pid="'+p.id+'"]');
-        if(seat && spot){ ui.fxHide=ui.fxHide||{}; const end=tossChips(centerOf(seat), centerOf(spot), chipColors(p.bet-pb,5));
+        if(seat && spot){ ui.fxHide=ui.fxHide||{}; const end=tossChips(centerOf(seat), c=>pileTarget(spot,c), chipColors(p.bet-pb,6));
           ui.fxHide[p.id]=Date.now()+end-120; spot.style.opacity="0"; setTimeout(()=>{ const s2=document.querySelector('.betstack[data-pid="'+p.id+'"]'); if(s2) s2.style.opacity=""; }, end-120); }
       } else if(pb>0 && p.bet===0 && prevPos[p.id] && potEl){
-        tossChips(prevPos[p.id], centerOf(potEl), chipColors(pb,3), {arc:26, dur:480, step:60, delay:80}); slid=1;
+        const piles=document.querySelector(".potpiles"); tossChips(prevPos[p.id], c=>pileTarget(piles,c)||centerOf(potEl), chipColors(pb,4), {arc:26, dur:480, step:60, delay:80}); slid=1;
       }
     });
   }
@@ -868,7 +875,8 @@ function chipFX(seatSel){
   if(pay && !pay.done && potEl && !FXR){
     pay.done=true;
     pay.list.forEach((w,j)=>{ const i=P().findIndex(p=>p.id===w.id); const seat=i>=0?document.querySelector(seatSel+'[data-seat="'+i+'"]'):null; if(!seat) return;
-      tossChips(centerOf(potEl), centerOf(seat), chipColors(w.amount,7), {arc:130, dur:760, step:70, delay:(slid?520:150)+j*220}); });
+      const piles=document.querySelector(".potpiles"), from=piles?centerOf(piles):centerOf(potEl);
+      tossChips(from, centerOf(seat), chipColors(w.amount,7), {arc:130, dur:760, step:70, delay:(slid?520:150)+j*220}); });
   }
 }
 const betHidden=id=>ui.fxHide && ui.fxHide[id] && Date.now()<ui.fxHide[id];
