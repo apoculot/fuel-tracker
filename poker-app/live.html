@@ -585,8 +585,10 @@ function handName(sc){
 }
 // Lucky 9: total is the last digit; 10, J, Q, K count 0; ace counts 1. A two-card 9 beats a three-card 9.
 const L9V=c=>{ const i=RANKS.indexOf(c[0]); return c[0]==="A"?1:(i<=7?i+2:0); };
-function l9Score(cards){ const t=(cards||[]).reduce((a,c)=>a+L9V(c),0)%10; return [t, (t===9&&cards.length===2)?1:0]; }
-const l9Name=sc=>sc[1]?"Natural 9":"Total "+sc[0];
+// [three of a kind?, its rank, total, natural 9?]: three cards of the same rank beat everything, a higher rank beats a lower one
+function l9Score(cards){ cards=cards||[]; const t=cards.reduce((a,c)=>a+L9V(c),0)%10, trip=cards.length===3 && cards.every(c=>c[0]===cards[0][0]);
+  return [trip?1:0, trip?RV(cards[0]):0, t, (t===9&&cards.length===2)?1:0]; }
+const l9Name=sc=>sc[0]?"Three "+RNAME[sc[1]][1]:sc[3]?"Natural 9":"Total "+sc[2];
 function handScore(cards){ return CARDMODE()==="lucky9" ? l9Score(cards) : bestHand([...(cards||[]),...(S.board||[])]); }
 function handLabel(cards){ return CARDMODE()==="lucky9" ? l9Name(l9Score(cards)) : handName(bestHand([...(cards||[]),...(S.board||[])])); }
 
@@ -1343,7 +1345,7 @@ function renderSetup(){
   </div>
   <div class="card">
     <label>Cards</label>
-    <div class="seg" role="radiogroup" aria-label="Cards">${[["real","Real cards","Use a physical deck"],["holdem","Virtual: Texas Hold'em","The app deals; cards on phones"],["lucky9","Virtual: Lucky 9","The app deals; closest to 9 wins"],["pusoy","Virtual: Pusoy Dos","2 to 4 players; first to empty their hand wins"],["tongits","Virtual: Tong-its","3 players; rummy with melds and sapaw"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.cards||"real")===v}" class="${(st.cards||"real")===v?"on":""}" data-a="setcards" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
+    <div class="seg" role="radiogroup" aria-label="Cards">${[["real","Real cards","Use a physical deck"],["holdem","Virtual: Texas Hold'em","The app deals; cards on phones"],["lucky9","Virtual: Lucky 9","The app deals; closest to 9 wins; three of a kind beats all"],["pusoy","Virtual: Pusoy Dos","2 to 4 players; first to empty their hand wins"],["tongits","Virtual: Tong-its","3 players; rummy with melds and sapaw"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.cards||"real")===v}" class="${(st.cards||"real")===v?"on":""}" data-a="setcards" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
     ${st.cards==="tongits"?`<span class="small muted">No betting. Everyone puts in the pot money and the winner takes it. For exactly 3 players: the dealer gets 13 cards and starts by discarding, the others get 12. Win by using up every card (Tong-its), by calling a draw and having the lowest points, or with the lowest points when the stock runs out. Ace counts 1, picture cards 10.</span>`:""}
     ${st.cards==="pusoy"?`<span class="small muted">No betting. Everyone puts in the pot money, the app deals all the cards, and the first player to play all their cards wins the pot. Blinds aren't used. Cards rank 3 (low) up to 2 (high), and suits rank ♣ ♠ ♥ ♦. Whoever holds the lowest card starts.</span>`:""}
     ${st.cards==="holdem"||st.cards==="lucky9"?`<label class="chk"><input type="checkbox" data-in="learn" ${st.learn?"checked":""}> Learning mode: show each player their rough chance of winning while they look at their cards</label>`:""}
@@ -2151,7 +2153,7 @@ function phoneCards(me){
   if(me.folded) return `<div class="peek" style="cursor:default"><span class="eyebrow">You folded</span>${board}</div>`;
   if(!h) return `<div class="peek" style="cursor:default"><span class="phint" style="color:var(--muted)">Waiting for your cards…</span>${board}</div>`;
   const sc=CARDMODE()==="lucky9"?l9Score(h):null;
-  const info=CARDMODE()==="lucky9" ? `Your total: <b>${sc[0]}</b>${sc[1]?" · <b>Natural 9!</b>":""}` : `Best hand now: <b>${esc(handName(bestHand([...h,...(S.board||[])])))}</b>`;
+  const info=CARDMODE()==="lucky9" ? (sc[0]?`<b>${esc(l9Name(sc))}!</b> Three of a kind beats every hand`:`Your total: <b>${sc[2]}</b>${sc[3]?" · <b>Natural 9!</b>":""}`) : `Best hand now: <b>${esc(handName(bestHand([...h,...(S.board||[])])))}</b>`;
   const off=PH.peeking?(PH.sqOff||0):0;
   return `<div class="peek sq ${off>=120?"show":""} ${PH.peeking?"drag":""}" id="peek" role="button" aria-label="Slide up to squeeze your cards, or press and hold to see them">
     <span class="eyebrow">Your cards</span>
@@ -2382,7 +2384,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-05.12";
+const APP_V="2026-12-05.13";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -2789,7 +2791,7 @@ function tvWatch(){
   if(S.code){ hostConnect(); publish(); }
 })();
 
-window.__poker={ev:{bestHand,handName,l9Score,cmpScore}, pz:{pzCombo,pzBeats,pzVal}, tg:{tgIsMeld,tgPoints,tgAct}, commit:()=>commit(), get Snd(){return Snd;}, get S(){return S;}, get PH(){return typeof PH!=="undefined"?PH:null;}, get NI(){return NI;}, act, beginBetting, award};
+window.__poker={ev:{bestHand,handName,l9Score,cmpScore}, pz:{pzCombo,pzBeats,pzVal}, tg:{tgIsMeld,tgPoints,tgAct}, commit:()=>commit(), showdown:()=>{ startShowdown(); commit(); }, get Snd(){return Snd;}, get S(){return S;}, get PH(){return typeof PH!=="undefined"?PH:null;}, get NI(){return NI;}, act, beginBetting, award};
 })();
 </script>
 
