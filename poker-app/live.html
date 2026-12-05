@@ -235,6 +235,14 @@
   .updbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;background:var(--gold);color:var(--gold-ink);border-radius:14px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:12px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:92vw}
   .updbar button{background:var(--gold-ink);color:var(--gold);min-height:40px;border-radius:10px;padding:0 14px;flex:none}
   label.restore{cursor:pointer}
+  #fx{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
+  .fxchip,.stk i{position:absolute;width:30px;height:30px;border-radius:50%;box-sizing:border-box;border:3px dashed var(--ce,rgba(255,255,255,.85));
+    background:radial-gradient(circle,var(--cc) 0 50%,rgba(255,255,255,.92) 51% 57%,var(--cc) 58%);box-shadow:0 2px 0 rgba(0,0,0,.35),0 4px 8px rgba(0,0,0,.4)}
+  .fxchip{left:-15px;top:-15px;will-change:transform}
+  .betstack{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;pointer-events:none;transition:opacity .15s}
+  .betstack .stk{position:relative;width:30px;height:44px}
+  .betstack .stk i{left:0}
+  .betstack b{color:var(--gold);font-weight:800;font-size:15px;background:rgba(10,30,20,.62);border-radius:999px;padding:2px 9px;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -614,6 +622,7 @@ function award(){
   P().forEach(p=>{ p.total=0; p.bet=0; if(p.chips<=0 && !p.waiting){ if(!p.out) addLog(p.name+" is out of points."); p.out=true; } });
   S.result=null;
   S.lastPayout={k:Date.now(), r:S.round, list:Object.keys(won).map(id=>({id:+id, amount:won[id]}))};
+  ui.fxPay={list:S.lastPayout.list, done:false};
   S.lastAction={k:Date.now(), id:S.lastPayout.list.length===1?S.lastPayout.list[0].id:null, t:"win",
     text:S.lastPayout.list.map(w=>{ const q=P().find(x=>x.id===w.id); return (q?q.name:"?")+" wins "+fmt(w.amount); }).join(" · ")};
   let nextDealerId=null;
@@ -714,7 +723,7 @@ function renderNow(){
   else if(S.screen==="game") app.innerHTML=renderGame();
   else app.innerHTML=renderOver();
   layer.innerHTML=renderLayer();
-  afterRenderTable();
+  afterRenderTable(); chipFX(".lseat");
 }
 function commit(){ save(); render(); if(ROLE==="table") publish(); }
 const REDUCED = (()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(_){ return false; } })();
@@ -792,7 +801,7 @@ function afterRenderTable(){
       const i=P().findIndex(p=>p.id===w.id); if(i<0) return;
       const to=seatXY(i,P().length), el=document.createElement("div");
       el.className="flychip"; el.textContent="+"+fmt(w.amount); el.style.left="50%"; el.style.top="50%"; area.appendChild(el);
-      try{ el.animate([{left:"50%",top:"50%",opacity:0,transform:"translate(-50%,-50%) scale(.6)"},{opacity:1,transform:"translate(-50%,-50%) scale(1.1)",offset:.2},{left:to.x+"%",top:to.y+"%",opacity:1,transform:"translate(-50%,-50%) scale(1)",offset:.8},{left:to.x+"%",top:to.y+"%",opacity:0,transform:"translate(-50%,-50%) scale(.9)"}],{duration:1500,delay:j*150,easing:"cubic-bezier(.2,.8,.2,1)",fill:"forwards"}).onfinish=()=>el.remove(); }catch(_){ el.remove(); }
+      try{ el.animate([{left:"50%",top:"50%",opacity:0,transform:"translate(-50%,-50%) scale(.6)"},{opacity:1,transform:"translate(-50%,-50%) scale(1.1)",offset:.2},{left:to.x+"%",top:to.y+"%",opacity:1,transform:"translate(-50%,-50%) scale(1)",offset:.8},{left:to.x+"%",top:to.y+"%",opacity:0,transform:"translate(-50%,-50%) scale(.9)"}],{duration:1500,delay:500+j*220,easing:"cubic-bezier(.2,.8,.2,1)",fill:"forwards"}).onfinish=()=>el.remove(); }catch(_){ el.remove(); }
     });
   }
 }
@@ -987,7 +996,7 @@ function renderGame(){
         ${turn&&!S.brk?`<button class="actfor" data-a="actfor">Act for ${esc(p.name)}</button>`:""}
         ${p.out&&S.settings.rebuys?`<button class="rebuy" data-a="rebuy" data-i="${i}">Rebuy ${fmt(S.settings.start)}</button>`:""}
         ${(p.rebuys|0)>0?`<span class="small muted">${p.rebuys} rebuy${p.rebuys>1?"s":""}</span>`:""}
-      </div>${p.bet>0&&S.stage<SHOW?`<div class="betchip ${fly?"fly":""}" style="left:${(50+27*cx).toFixed(2)}%;top:${(50+24*cy).toFixed(2)}%;--sx:${x.toFixed(2)}%;--sy:${y.toFixed(2)}%;border-color:${colorOf(p,i)}" aria-label="${esc(p.name)} bet ${fmt(p.bet)}">${fmt(p.bet)}</div>`:""}`;
+      </div>${p.bet>0&&S.stage<SHOW?`<div class="betstack" data-pid="${p.id}" style="left:${(50+27*cx).toFixed(2)}%;top:${(50+24*cy).toFixed(2)}%;${betHidden(p.id)?"opacity:0":""}" aria-label="${esc(p.name)} bet ${fmt(p.bet)}">${stackHTML(p.bet)}</div>`:""}`;
   }).join("");
   let center;
   if(S.brk){
@@ -1275,6 +1284,7 @@ function renderAction(t){
 function renderMenu(){
   return `<h2>Menu</h2>
     <div class="col">
+      <button class="menu-item" data-a="chipsnd">Chip sounds: ${ChipSnd.on?"on":"off"}</button>
       <button class="menu-item" data-a="backup">Back up this game (save a file)</button>
       <button class="menu-item" data-a="sheet" data-s="stats">Player stats</button>
       ${S.screen==="game"?`<button class="menu-item" data-a="sheet" data-s="brk">${S.brk?"On a break":"Take a break"}</button>`:""}
@@ -1621,7 +1631,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-05.5";
+const APP_V="2026-12-05.6";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -1644,6 +1654,72 @@ function afterRestore(ns){
   addLog("Game restored from a backup.");
   commit(); toast(S.code?"Game restored. Players join again with the new code "+S.code:"Game restored");
 }
+
+/* ---------- chip toss animations + chip sound ---------- */
+const FXR=(()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(_){ return false; } })();
+const CHIPCOL=[[500,"#7B3FBF"],[100,"#202020"],[25,"#2E8B57"],[5,"#C0392B"],[1,"#ECE6D6"]];
+function chipColors(amount,max){ const out=[]; let a=Math.max(1,Math.floor(amount)||1); for(const [v,c] of CHIPCOL){ while(a>=v && out.length<max){ out.push(c); a-=v; } } return out.length?out:["#ECE6D6"]; }
+const chipEdge=c=>c==="#ECE6D6"?"#2F6FB5":"rgba(255,255,255,.85)";
+function stackHTML(amount){ return `<span class="stk">${chipColors(amount,4).map((c,k)=>`<i style="--cc:${c};--ce:${chipEdge(c)};bottom:${k*4}px"></i>`).join("")}</span><b>${fmt(amount)}</b>`; }
+let fxLayer=null;
+function fxL(){ if(!fxLayer||!fxLayer.isConnected){ fxLayer=document.createElement("div"); fxLayer.id="fx"; fxLayer.setAttribute("aria-hidden","true"); document.body.appendChild(fxLayer); } return fxLayer; }
+const centerOf=el=>{ const r=el.getBoundingClientRect(); return {x:r.left+r.width/2, y:r.top+r.height/2}; };
+const ChipSnd={ctx:null, buf:null, on:(()=>{ try{ return localStorage.getItem("poker-chip-sound")!=="off"; }catch(_){ return true; } })(),
+  unlock(){ try{ if(!this.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return; this.ctx=new C();
+      const n=Math.floor(this.ctx.sampleRate*0.045), b=this.ctx.createBuffer(1,n,this.ctx.sampleRate), d=b.getChannelData(0);
+      for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,4); this.buf=b; }
+    if(this.ctx.state==="suspended") this.ctx.resume(); }catch(_){} },
+  click(){ if(!this.on||!this.ctx||!this.buf) return; try{ const s=this.ctx.createBufferSource(); s.buffer=this.buf; s.playbackRate.value=0.8+Math.random()*0.5;
+    const f=this.ctx.createBiquadFilter(); f.type="bandpass"; f.frequency.value=2400+Math.random()*1600; f.Q.value=1.4;
+    const g=this.ctx.createGain(); g.gain.value=0.55; s.connect(f); f.connect(g); g.connect(this.ctx.destination); s.start(); }catch(_){} },
+  toggle(){ this.on=!this.on; try{ localStorage.setItem("poker-chip-sound", this.on?"on":"off"); }catch(_){} if(this.on){ this.unlock(); this.click(); } }
+};
+document.addEventListener("pointerdown",()=>ChipSnd.unlock(),{passive:true});
+function tossChips(from,to,colors,o){
+  if(FXR) return 0; o=o||{}; const dur=o.dur||640, step=o.step||85, arc=o.arc==null?95:o.arc, delay=o.delay||0;
+  colors.forEach((c,k)=>{
+    const d=document.createElement("i"); d.className="fxchip"; d.style.setProperty("--cc",c); d.style.setProperty("--ce",chipEdge(c)); d.style.opacity="0"; fxL().appendChild(d);
+    const tx=to.x+(Math.random()-.5)*12, ty=to.y+(Math.random()-.5)*8, mx=(from.x+tx)/2, my=Math.min(from.y,ty)-arc, rot=(Math.random()<.5?-1:1)*(300+Math.random()*420);
+    const a=d.animate([
+      {transform:`translate(${from.x}px,${from.y}px) scale(.85) rotate(0deg)`, opacity:0},
+      {transform:`translate(${from.x}px,${from.y}px) scale(.9) rotate(0deg)`, opacity:1, offset:.06},
+      {transform:`translate(${mx}px,${my}px) scale(1.28) rotate(${rot/2}deg)`, opacity:1, offset:.5},
+      {transform:`translate(${tx}px,${ty}px) scale(1) rotate(${rot}deg)`, opacity:1, offset:.84},
+      {transform:`translate(${tx}px,${ty-8}px) scale(1) rotate(${rot}deg)`, opacity:1, offset:.92},
+      {transform:`translate(${tx}px,${ty}px) scale(1) rotate(${rot}deg)`, opacity:1}
+    ],{duration:dur, delay:delay+k*step, easing:"cubic-bezier(.3,.7,.4,1)", fill:"forwards"});
+    setTimeout(()=>ChipSnd.click(), delay+k*step+dur*0.84);
+    a.onfinish=()=>{ const f=d.animate([{opacity:1},{opacity:0}],{duration:o.fade||200, fill:"forwards"}); f.onfinish=()=>d.remove(); };
+  });
+  return delay+colors.length*step+dur;
+}
+function chipFX(seatSel){
+  if(S.screen!=="game"){ ui.fxBets=null; ui.fxPos=null; return; }
+  const now={}; P().forEach(p=>now[p.id]=p.bet);
+  const prev=ui.fxBets, prevPos=ui.fxPos||{}, potEl=document.querySelector(".potnum");
+  let slid=0;
+  if(prev && !FXR){
+    P().forEach((p,i)=>{
+      const pb=prev[p.id]||0;
+      if(p.bet>pb){
+        const seat=document.querySelector(seatSel+'[data-seat="'+i+'"]'), spot=document.querySelector('.betstack[data-pid="'+p.id+'"]');
+        if(seat && spot){ ui.fxHide=ui.fxHide||{}; const end=tossChips(centerOf(seat), centerOf(spot), chipColors(p.bet-pb,5));
+          ui.fxHide[p.id]=Date.now()+end-120; spot.style.opacity="0"; setTimeout(()=>{ const s2=document.querySelector('.betstack[data-pid="'+p.id+'"]'); if(s2) s2.style.opacity=""; }, end-120); }
+      } else if(pb>0 && p.bet===0 && prevPos[p.id] && potEl){
+        tossChips(prevPos[p.id], centerOf(potEl), chipColors(pb,3), {arc:26, dur:480, step:60, delay:80}); slid=1;
+      }
+    });
+  }
+  ui.fxBets=now; const pos={}; document.querySelectorAll(".betstack[data-pid]").forEach(el=>pos[el.dataset.pid]=centerOf(el)); ui.fxPos=pos;
+  const pay=ui.fxPay;
+  if(pay && !pay.done && potEl && !FXR){
+    pay.done=true;
+    pay.list.forEach((w,j)=>{ const i=P().findIndex(p=>p.id===w.id); const seat=i>=0?document.querySelector(seatSel+'[data-seat="'+i+'"]'):null; if(!seat) return;
+      tossChips(centerOf(potEl), centerOf(seat), chipColors(w.amount,7), {arc:130, dur:760, step:70, delay:(slid?520:150)+j*220}); });
+  }
+}
+const betHidden=id=>ui.fxHide && ui.fxHide[id] && Date.now()<ui.fxHide[id];
+
 /* ---------- events ---------- */
 document.addEventListener("click", e=>{
   const el=e.target.closest("[data-a]"); if(!el) return;
@@ -1729,6 +1805,7 @@ document.addEventListener("click", e=>{
       if(S.screen==="game"){ S.code=genCode(); hostConnect(); }
       ui.sheet=null; toast(S.screen==="game"?"Old table closed. New code: "+S.code:"Table closed"); commit(); break; }
     case "freeclaims": if(S.code) Net.clearClaims(S.code); ui.sheet=null; toast("All phone seats freed. Players can join again."); render(); break;
+    case "chipsnd": ChipSnd.toggle(); render(); break;
     case "backup": ui.sheet=null; render(); backupGame(); break;
     case "regadd": regAdd(+el.dataset.k); commit(); break;
     case "regdel": regDel(+el.dataset.k); render(); break;
