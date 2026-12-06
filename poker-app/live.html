@@ -338,6 +338,11 @@
   .updbar button{background:var(--gold-ink);color:var(--gold);min-height:40px;border-radius:10px;padding:0 14px;flex:none}
   label.restore{cursor:pointer}
   #fx{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
+  @keyframes fanin{from{transform:translateY(60px) rotate(-10deg) scale(.7);opacity:0}to{transform:none;opacity:1}}
+  .fxface{position:fixed;left:0;top:0;will-change:transform;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+  .fxdim{position:fixed;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,.15),rgba(0,0,0,.6))}
+  .fxallin{position:fixed;left:50%;top:45%;display:flex;flex-direction:column;align-items:center;padding:14px 60px;background:linear-gradient(90deg,rgba(150,20,30,0),#B3202C 18%,#D7333F 50%,#B3202C 82%,rgba(150,20,30,0));color:#fff;white-space:nowrap}
+  .fxallin b{font-size:clamp(46px,8vw,96px);font-weight:900;letter-spacing:.06em;text-shadow:0 4px 0 #5A0E14,0 10px 30px rgba(0,0,0,.6)} .fxallin span{font-size:22px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
   .fxdelta{position:fixed;font-weight:800;font-size:20px;text-shadow:0 2px 6px rgba(0,0,0,.6);white-space:nowrap} .fxdelta.up{color:#F1C85A} .fxdelta.down{color:#F4A39A}
   .fxring{position:fixed;width:120px;height:120px;border-radius:50%;border:4px solid #E3B54F;box-shadow:0 0 30px rgba(227,181,79,.7)}
   .fxspark{position:fixed;width:9px;height:9px;border-radius:50%;background:radial-gradient(#FFF3C4,#E3B54F 60%,rgba(227,181,79,0));box-shadow:0 0 10px #E3B54F}
@@ -1603,6 +1608,61 @@ function flyCard(from,to,delay){
     {duration:520, delay, easing:"cubic-bezier(.25,.8,.3,1)", fill:"forwards"}).onfinish=()=>{ d.animate([{opacity:1},{opacity:0}],{duration:160,fill:"forwards"}).onfinish=()=>d.remove(); };
   setTimeout(()=>ChipSnd.click(), delay+480);
 }
+function shuffleFX(c){
+  const L=fxL(), mk=()=>{ const d=document.createElement("i"); d.className="fxcard"; L.appendChild(d); return d; };
+  for(let k=0;k<8;k++){ const d=mk(), side=k%2?1:-1, lvl=Math.floor(k/2);
+    const a=`translate(${c.x}px,${c.y-lvl}px)`, b=`translate(${c.x+side*46}px,${c.y-lvl*2}px) rotate(${side*8}deg)`, m=`translate(${c.x+side*10}px,${c.y-14-lvl*3}px) rotate(${side*4}deg)`;
+    d.animate([{transform:a,opacity:0},{transform:a,opacity:1,offset:.08},{transform:b,offset:.35},{transform:b,offset:.45},{transform:m,offset:.7},{transform:`translate(${c.x}px,${c.y-k*0.6}px)`,opacity:1,offset:.92},{transform:`translate(${c.x}px,${c.y}px)`,opacity:0}],
+      {duration:950, delay:(k%2)*30+lvl*25, easing:"ease-in-out", fill:"forwards"}).onfinish=()=>d.remove(); }
+  setTimeout(()=>{ for(let t=0;t<6;t++) setTimeout(()=>ChipSnd.click(), t*45); }, 520);
+}
+// a face-up card flies from a point to where a card on the table sits
+function flyFaces(cards, from, dests, delay0){
+  const L=fxL();
+  cards.forEach((c,j)=>{ const dst=dests[j]; if(!dst) return; const r=dst.getBoundingClientRect(); dst.style.visibility="hidden";
+    const w=document.createElement("div"); w.className="fxface"; w.innerHTML=cardHTML(c, dst.classList.contains("sm")?"sm":dst.classList.contains("pz")?"pz":"md"); L.appendChild(w);
+    const x0=from.x-r.width/2, y0=from.y-r.height/2;
+    w.animate([{transform:`translate(${x0}px,${y0}px) scale(.6) rotate(${(j-1)*14}deg)`,opacity:0},{opacity:1,offset:.15},{transform:`translate(${r.left}px,${r.top}px) scale(1) rotate(0deg)`,opacity:1}],
+      {duration:560, delay:(delay0||0)+j*80, easing:"cubic-bezier(.2,.8,.25,1)", fill:"forwards"}).onfinish=()=>{ w.remove(); if(dst.isConnected) dst.style.visibility=""; };
+  });
+}
+function cardGameFX(){
+  const m=CARDMODE(), la=S.lastAction||{}, seatOf=id=>{ const i=P().findIndex(q=>q.id===id); return document.querySelector(`.lseat[data-seat="${i}"]`); };
+  if(m==="pusoy" && S.pz){ const L=S.pz.last, key=L?S.round+":"+L.cards.join(""):"none:"+S.round;
+    if(ui.pzKey!==undefined && key!==ui.pzKey && L && !FXR){ const seat=seatOf(L.by), dest=[...document.querySelectorAll(".potbox .pzlast .pc")]; if(seat && dest.length) flyFaces(L.cards, centerOf(seat), dest); }
+    ui.pzKey=key; }
+  if(m==="tongits" && S.tg){ const z=S.tg, mc=z.melds.reduce((a,x)=>a+x.cards.length,0), cur={r:S.round, st:z.stockN|0, d:z.disc.length, mc}, pv=ui.tgPrev;
+    if(pv && pv.r===cur.r && !FXR){ const seat=seatOf(la.id);
+      if(seat && cur.st<pv.st){ const pile=document.querySelector(".potbox .tgpile .pc.back"); if(pile) flyCard(centerOf(pile), centerOf(seat), 0); }
+      if(seat && cur.d>pv.d){ const dst=[...document.querySelectorAll(".potbox .tgpile .pc:not(.back)")].slice(-1); if(dst.length) flyFaces([z.disc[z.disc.length-1]], centerOf(seat), dst); }
+      if(seat && cur.mc>pv.mc){ const ms=document.querySelector(".potbox .tgmelds"); if(ms){ const to=centerOf(ms); for(let k=0;k<Math.min(4,cur.mc-pv.mc);k++) flyCard(centerOf(seat), to, k*90); } } }
+    ui.tgPrev=cur; }
+  // all-in moment (a Tong-its draw call gets the same treatment)
+  if((la.t==="allin") && la.k!==ui.allinK){ const fresh=ui.allinK!==undefined && Date.now()-la.k<5000; ui.allinK=la.k;
+    if(fresh && !FXR){ const p=P().find(q=>q.id===la.id); allinFX(m==="tongits"?"DRAW!":"ALL-IN", p?p.name:""); } }
+  else if(ui.allinK===undefined) ui.allinK=la.k||0;
+}
+function allinFX(word, name){
+  const L=fxL(), dim=document.createElement("div"); dim.className="fxdim"; L.appendChild(dim);
+  dim.animate([{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.8},{opacity:0}],{duration:2000,fill:"forwards"}).onfinish=()=>dim.remove();
+  const b=document.createElement("div"); b.className="fxallin"; b.innerHTML=`<b>${esc(word)}</b><span>${esc(name)}</span>`; L.appendChild(b);
+  b.animate([{transform:"translate(-160%,-50%) skewX(-12deg)",opacity:0},{transform:"translate(-50%,-50%) skewX(-12deg)",opacity:1,offset:.22},{transform:"translate(-46%,-50%) skewX(-12deg)",opacity:1,offset:.78},{transform:"translate(70%,-50%) skewX(-12deg)",opacity:0}],{duration:2000,easing:"cubic-bezier(.3,.7,.3,1)",fill:"forwards"}).onfinish=()=>b.remove();
+}
+/* ---- phone: cards fan in, played cards fly off ---- */
+function phoneCardFX(){
+  if(FXR) return; const key=S.round+":"+(PH.hand&&PH.hand.r===S.round?1:0);
+  if(!(PH.hand&&PH.hand.r===S.round)) return;
+  if(PH.fanKey!==key){ PH.fanKey=key; PH.fanAt=Date.now(); }
+  const el=Date.now()-PH.fanAt; if(el>2500) return;
+  // the phone redraws often, so the animation is restarted at the right point on every redraw
+  [...document.querySelectorAll(".pzhand .pzc, .peek .cover .pc, .cpcards .pzc")].forEach((e,k)=>{ e.style.animation=`fanin .42s cubic-bezier(.2,.8,.3,1) ${k*45-el}ms backwards`; });
+}
+function flyOff(cards){
+  if(FXR || !cards) return; const L=fxL();
+  cards.forEach((c,k)=>{ const el=document.querySelector(`[data-c="${c}"] .pc`); if(!el) return; const r=el.getBoundingClientRect(), w=document.createElement("div");
+    w.className="fxface"; w.innerHTML=cardHTML(c,"pz"); L.appendChild(w);
+    w.animate([{transform:`translate(${r.left}px,${r.top}px)`,opacity:1},{transform:`translate(${innerWidth/2-23+(k-cards.length/2)*18}px,${-90}px) rotate(${(k-cards.length/2)*10}deg) scale(.8)`,opacity:.2}],{duration:600,delay:k*50,easing:"cubic-bezier(.4,0,.7,.2)",fill:"forwards"}).onfinish=()=>w.remove(); });
+}
 function dealFX(){
   if(S.screen!=="game" || CARDMODE()==="real" || !(S.hands||S.hc)){ return; }
   const lens={}; Object.keys(S.hands||S.hc).forEach(id=>lens[id]=handLen(id));
@@ -1610,8 +1670,9 @@ function dealFX(){
   if(!first && potEl && !FXR){
     const from=centerOf(potEl), n=P().length; let k=0;
     if(ui.dealKey!==S.round){
+      shuffleFX(from);
       for(let r=0;r<2;r++) for(let j=1;j<=n;j++){ const i=(S.dealer+j)%n, p=P()[i]; if(!lens[p.id]) continue;
-        const seat=document.querySelector('.lseat[data-seat="'+i+'"]'); if(seat){ flyCard(from, centerOf(seat), (k++)*110); } }
+        const seat=document.querySelector('.lseat[data-seat="'+i+'"]'); if(seat){ flyCard(from, centerOf(seat), 950+(k++)*110); } }
     } else {
       P().forEach((p,i)=>{ if((lens[p.id]||0)>((ui.handLens||{})[p.id]||0)){ const seat=document.querySelector('.lseat[data-seat="'+i+'"]'); if(seat) flyCard(from, centerOf(seat), 0); } });
     }
@@ -1639,7 +1700,7 @@ function afterRenderTable(){
   }
   ui.boardSeen=(S.board||[]).length; ui.boardRound=S.round;
   if(S.screen!=="game"){ ui.prevBets=null; ui.prevPot=null; ui.prevChips=null; ui.prevDealer=null; return; }
-  try{ tableReact(); }catch(e){ console.error(e); }
+  try{ tableReact(); cardGameFX(); }catch(e){ console.error(e); }
   const b={}; P().forEach(p=>b[p.id]=p.bet); ui.prevBets=b; ui.prevPot=pot();
   const lp=S.lastPayout;
   if(lp && lp.k!==ui.payoutDone){
@@ -2981,7 +3042,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.10";
+const APP_V="2026-12-06.11";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -3081,6 +3142,7 @@ function tableReact(){
     if(!busy && ui.flourK!==key){ ui.flourK=key; const t=flourText(); if(t) setTimeout(()=>titleCard(t), 250); } }
 }
 function phoneReact(){
+  try{ phoneCardFX(); }catch(_){}
   const me=P().find(p=>p.id===PH.pid); if(!me) return;
   const el=document.querySelector("[data-mypts]");
   if(el && PH.prevPts!=null && PH.prevPts!==me.chips && !FXR){ countUp(el,PH.prevPts,me.chips); floatDelta(el, me.chips-PH.prevPts); if(me.chips>PH.prevPts && S.lastPayout && S.lastPayout.list.some(w=>w.id===me.id)) burstAt(el,false); }
@@ -3252,10 +3314,12 @@ document.addEventListener("click", e=>{
         clearTimeout(PH._t); PH._t=setTimeout(()=>{ if(PH.pending){ PH.pending=false; PH.err="That didn't reach the table. Check your connection and try again."; render(); } },8000); return; }
       case "tgdraw": case "tgtake": case "tgmeld": case "tgsap": case "tgdisc": case "tgcall": { if(!myTurn()||PH.pending) return;
         const cards=a==="tgdraw"||a==="tgcall"?null:(PH.tgSel||[]).slice();
+        if(cards && a!=="tgtake") flyOff(cards);
         PH.err=""; PH.pending=true; if(cards) PH.tgSel=[]; render();
         Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:a, cards, m:el.dataset.m!=null?+el.dataset.m:null, at:Date.now()}).catch(()=>{});
         clearTimeout(PH._t); PH._t=setTimeout(()=>{ if(PH.pending){ PH.pending=false; PH.err="That didn't reach the table. Check your connection and try again."; render(); } },8000); return; }
       case "pzplay": case "pzpass": { if(!myTurn()||PH.pending) return; const cards=a==="pzplay"?(PH.pzSel||[]).slice():null;
+        if(cards) flyOff(cards);
         PH.err=""; PH.pending=true; if(a==="pzplay") PH.pzSel=[]; render();
         Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:a, cards, at:Date.now()}).catch(()=>{});
         clearTimeout(PH._t); PH._t=setTimeout(()=>{ if(PH.pending){ PH.pending=false; PH.err="That didn't reach the table. Check your connection and try again."; render(); } },8000); return; }
