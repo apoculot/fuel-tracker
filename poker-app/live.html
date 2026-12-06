@@ -237,6 +237,7 @@
   .coach{display:flex;flex-direction:column;gap:6px;background:#22351F;border:2px solid var(--gold);border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.45}
   .coach b{color:var(--gold)}
   .bknum{font-size:30px;font-weight:800;color:var(--gold);min-width:90px;text-align:center}
+  .sideb{gap:8px} .sideb .pzo{border:1px solid var(--line);background:var(--bg);min-height:38px;font-weight:700;padding:4px 14px} .sidel{color:var(--gold);font-size:13px}
   .pc.flipin{animation:flipIn .55s cubic-bezier(.2,.8,.2,1) both}
   @keyframes flipIn{0%{transform:rotateY(90deg) scale(.8);opacity:.3}100%{transform:none;opacity:1}}
   .hand{display:flex;gap:5px;justify-content:center}
@@ -1338,8 +1339,28 @@ function winByFold(i){
   S.result={type:"fold", pots:[{amount:pot(), elig:[i], winners:[i]}]};
 }
 
+function sideSettle(){
+  const sd=S.side; if(!sd || !sd.picks || !Object.keys(sd.picks).length) return;
+  const R=S.result, win=new Set([...(R.pots||[]).flatMap(pt=>pt.winners.map(i=>P()[i]&&P()[i].id)), ...(R.top||[]), ...Object.entries(R.net||{}).filter(([k,v])=>v>0).map(([k])=>+k)]);
+  sd.last={};
+  Object.entries(sd.picks).forEach(([id,v])=>{ id=+id; const ok=win.has(v); sd.last[id]=ok; if(sd.pts[id]==null) sd.pts[id]=100; if(ok) sd.pts[id]+=10;
+    const q=ALL().find(x=>x.id===id), t=ALL().find(x=>x.id===v); if(q) addLog("Side bet: "+q.name+" picked "+(t?t.name:"?")+(ok?" and was right (+10 bonus points).":".")); });
+  sd.picks={};
+}
+const sideList=()=>Object.entries((S.side&&S.side.pts)||{}).map(([id,v])=>({p:ALL().find(x=>x.id===+id), v})).filter(x=>x.p).sort((a,b)=>b.v-a.v);
+function sideBetHTML(){
+  const me=P().find(p=>p.id===PH.pid); if(!me || !me.out || S.screen!=="game") return "";
+  const sd=S.side||{pts:{},picks:{}}, pts=sd.pts&&sd.pts[me.id]!=null?sd.pts[me.id]:100, pick=(sd.picks||{})[me.id], last=sd.last&&sd.last[me.id];
+  const cands=P().filter(q=>!q.out && !q.waiting && !q.folded);
+  const lastTxt=last==null?"":last?`<span class="small gold">Your last pick was right: +10!</span>`:`<span class="small muted">Your last pick didn't win.</span>`;
+  if(S.result) return `<div class="card sideb"><span class="eyebrow">Side bets · ${pts} bonus points</span><span class="small">${pick!=null?"Your pick is counted when the dealer taps Next round.":"Pick a winner when the next hand starts."}</span></div>`;
+  return `<div class="card sideb"><span class="eyebrow">Side bets · ${pts} bonus points</span>${lastTxt}
+    <span class="small">You're out, but you can still play: pick who wins this hand. A right pick earns 10 bonus points.</span>
+    <div class="pzothers">${cands.map(q=>`<button class="pzo ${pick===q.id?"on":""}" data-a="sidepick" data-v="${q.id}" aria-pressed="${pick===q.id}">${esc(q.name)}</button>`).join("")}</div></div>`;
+}
 function award(){
   snapshot();
+  sideSettle();
   const won={}, rtype=S.result.type;
   if(S.result.pays){
     if(rtype==="l9bank") S.result.pays.sort((x,y)=>(x.to===S.bank.id?0:1)-(y.to===S.bank.id?0:1));
@@ -1660,6 +1681,9 @@ function hostApply(a){
   if(a && a.t==="react"){ hostReact(a); return; }
   if(a && a.t==="seat"){ hostSeat(a); return; }
   if(a && a.t==="avatar"){ const p=ALL().find(x=>x.id===a.pid); if(p && NI.claims[a.pid]===a.cid){ if(typeof a.e==="string" && (a.e===""||EMOJIS.includes(a.e))) p.emoji=a.e; if(PALETTE.includes(a.c)) p.color=a.c; rememberPlayers([p]); commit(); } return; }
+  if(a && a.t==="sidepick"){ const p=ALL().find(x=>x.id===a.pid);
+    if(p && p.out && NI.claims[a.pid]===a.cid && S.screen==="game" && !S.result && P().some(q=>q.id===+a.v && !q.out)){ S.side=S.side||{pts:{},picks:{}}; if(S.side.pts[p.id]==null) S.side.pts={...S.side.pts,[p.id]:100};
+      S.side.picks={...S.side.picks,[p.id]:+a.v}; commit(); } return; }
   if(a && a.t==="undoreq"){ if(NI.claims[a.pid]===a.cid && S.screen==="game"){ const q=ALL().find(x=>x.id===a.pid);
       ui.undoReq={pid:a.pid, name:q?q.name:"A player", at:Date.now()}; ui.sheet={type:"undoreq"}; ChipSnd.click(); render(); } return; }
   if(S.brk) return;
@@ -1967,7 +1991,8 @@ function renderGame(){
       <span class="potmeta">Dealer: ${esc(P()[S.dealer].name)} · Pot money ${fmt(S.settings.ante)}/round</span>`;
   }
   const netNote = !Net.mode ? `<span class="err">Online connection isn't set up yet, so phones can't join.</span>`
-                : (!NI.connected ? `<span class="err">No internet. Phones can't reach the table.</span>` : `${joined} of ${active} phones connected`);
+                : (!NI.connected ? `<span class="err">No internet. Phones can't reach the table.</span>` : `${joined} of ${active} phones connected`)
+                  + (sideList().length?`<br><span class="sidel">Side bets: ${sideList().map(x=>{ const pk=(S.side.picks||{})[x.p.id], t=pk!=null?P().find(q=>q.id===pk):null; return esc(x.p.name)+" "+x.v+(t?" (picks "+esc(t.name)+")":""); }).join(" · ")}</span>`:"");
   return `
   <div class="topbar" style="align-items:flex-start">
     <div class="col" style="gap:2px"><span class="eyebrow">${roundLabel()}${CARDMODE()==="holdem"?" · Texas Hold'em":CARDMODE()==="lucky9"?" · Lucky 9":CARDMODE()==="pusoy"?" · Pusoy Dos":CARDMODE()==="tongits"?" · Tong-its":CARDMODE()==="cpoker"?" · Pusoy (13 cards)":""}${isLastRound()?" · Final round":""}</span><h2>${S.waitRebuy?"Paused":S.prompt?"Deal":STG()[S.stage]}</h2><span class="small muted" style="margin-top:2px">${netNote}</span></div>
@@ -2044,6 +2069,7 @@ function renderOver(){
   <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line);font-size:18px"><span><strong>${i+1}.</strong> ${esc(p.name)}${(p.rebuys|0)?` <span class="small muted">(${p.rebuys} rebuy${p.rebuys>1?"s":""})</span>`:""}${p.leftRound?` <span class="small muted">(left after round ${p.leftRound})</span>`:""}</span>
     <span class="col" style="gap:0;align-items:flex-end"><strong class="${score(p)===top?"gold":""}">${fmt(p.chips)}</strong>${useNet?`<span class="small muted">${netOf(p)>=0?"+":""}${fmt(netOf(p))} net</span>`:""}</span></div>`).join("")}</div>
   ${useNet?`<span class="small muted">Ranked by net result: final points minus everything bought in.</span>`:""}
+  ${sideList().length?`<div class="card"><label>Side bets · bonus points</label>${sideList().map((x,i)=>`<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${i+1}. ${esc(x.p.name)}</span><strong class="${i===0?"gold":""}">${x.v}</strong></div>`).join("")}</div>`:""}
   ${awardsHTML(false)}
   <div class="grid2"><button class="btn-ghost" data-a="sheet" data-s="stats">Player stats</button><button class="btn-ghost" data-a="hist">History and leaderboard</button><button class="btn-ghost" data-a="sheet" data-s="log">View game log</button></div>
   <button class="btn-gold btn-big" data-a="newgame">New game</button>`;
@@ -2484,6 +2510,9 @@ function phoneWatch(){
 function onlineCids(){ return Object.keys(NI.presence||{}); }
 function undoAskHTML(){
   if(S.screen!=="game") return "";
+  return sideBetHTML()+undoAskInner();
+}
+function undoAskInner(){
   const ans=S.undoAns && S.undoAns.pid===PH.pid && S.undoAns.k>(PH.undoAskK||0) ? S.undoAns : null;
   if(ans && Date.now()-ans.k<8000) return `<div class="banner ${ans.ok?"go":"wait"}">${ans.ok?"The dealer undid the last step.":"The dealer kept the last step."}</div>`;
   if(PH.undoAsk && Date.now()-PH.undoAsk<30000 && !ans) return `<div class="banner wait">Undo request sent. Waiting for the dealer…</div>`;
@@ -2924,7 +2953,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.7";
+const APP_V="2026-12-06.8";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -3048,6 +3077,8 @@ document.addEventListener("click", e=>{
         Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"bkbet", amt, at:Date.now()}).catch(()=>{});
         clearTimeout(PH._t); PH._t=setTimeout(()=>{ if(PH.pending){ PH.pending=false; PH.err="That didn't reach the table. Check your connection and try again."; render(); } },8000); return; }
       case "plist": PH.showList=!PH.showList; render(); return;
+      case "sidepick": { const v=+el.dataset.v; S.side=S.side||{pts:{},picks:{}}; S.side.picks={...(S.side.picks||{}),[PH.pid]:v}; render();
+        Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"sidepick", v, at:Date.now()}).catch(()=>{}); return; }
       case "prules": PH.rules=el.dataset.g||CARDMODE(); render(); return;
       case "prulesg": PH.rules=el.dataset.g; render(); return;
       case "prulesx": PH.rules=null; render(); return;
