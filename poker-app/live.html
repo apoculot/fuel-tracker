@@ -167,6 +167,7 @@
   .brk{font-variant-numeric:tabular-nums}
   .pc{display:inline-flex;background:#FBF8F1;border-radius:8px;box-shadow:0 3px 10px rgba(0,0,0,.4);color:#16181D;font-weight:800;position:relative;flex:none;font-family:Georgia,"Times New Roman",serif}
   .pc.r{color:#C8282E}
+  html[data-fourc="1"] .pc.sD{color:#1F64C8} html[data-fourc="1"] .pc.sC{color:#178046}
   .pc .tl{position:absolute;top:5%;left:9%;line-height:1;text-align:center}
   .pc .mid{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
   .pc.back{background:var(--cbk);border:3px solid #FBF8F1}
@@ -579,7 +580,7 @@ function cardHTML(c,size,extra){
   if(c==="back") return `<span class="pc back ${size}" aria-hidden="true"></span>`;
   if(!c) return `<span class="pc slot ${size}" aria-hidden="true"></span>`;
   const r=c[0]==="T"?"10":c[0], su=SUITSYM[c[1]], red=c[1]==="H"||c[1]==="D";
-  return `<span class="pc ${size} ${red?"r":""} ${extra||""}" role="img" aria-label="${cardName(c)}"><span class="tl">${r}<br>${su}</span><span class="mid">${su}</span></span>`;
+  return `<span class="pc ${size} ${red?"r":""} s${c[1]} ${extra||""}" role="img" aria-label="${cardName(c)}"><span class="tl">${r}<br>${su}</span><span class="mid">${su}</span></span>`;
 }
 const RNAME={2:["two","twos"],3:["three","threes"],4:["four","fours"],5:["five","fives"],6:["six","sixes"],7:["seven","sevens"],8:["eight","eights"],9:["nine","nines"],10:["ten","tens"],11:["jack","jacks"],12:["queen","queens"],13:["king","kings"],14:["ace","aces"]};
 function cardName(c){ const v=RANKS.indexOf(c[0])+2; return RNAME[v][0]+" of "+({S:"spades",H:"hearts",D:"diamonds",C:"clubs"})[c[1]]; }
@@ -1156,6 +1157,7 @@ function renderPracticeSetup(){
       ${g==="lucky9"?`<label class="chk"><input type="checkbox" data-in="l9bank" ${st.l9bank?"checked":""}> Banker game (the bank moves each round)</label>`:""}
       <label>Computer skill</label>
       <div class="seg" role="radiogroup" aria-label="Computer skill">${[["easy","Easy","Plays loosely, makes mistakes"],["normal","Normal","Sensible play"],["hard","Hard","Bluffs, saves strong cards"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.bot||"normal")===v}" class="${(st.bot||"normal")===v?"on":""}" data-a="prbot" data-v="${v}"><b>${l}</b><span class="small">${d}</span></button>`).join("")}</div>
+      <label class="chk"><input type="checkbox" data-in="fourc" ${st.fourc?"checked":""}> Four-colour deck (♦ blue, ♣ green)</label>
       <label class="chk"><input type="checkbox" data-in="coach" ${st.coach!==false?"checked":""}> Coach: a short tip after each hand</label>
       <div class="col" style="gap:6px"><label for="prr">Rounds (0 = no limit)</label><input id="prr" type="number" inputmode="numeric" data-in="rounds" value="${st.rounds}"></div>
     </div>
@@ -1484,7 +1486,7 @@ function render(){
   try{ renderNow(); } finally { rendering=false; }
 }
 function renderNow(){
-  { const st=(S&&S.settings)||{}, de=document.documentElement; de.dataset.felt=st.felt||"green"; de.dataset.back=st.back||"blue"; }
+  { const st=(S&&S.settings)||{}, de=document.documentElement; de.dataset.felt=st.felt||"green"; de.dataset.back=st.back||"blue"; de.dataset.fourc=st.fourc?"1":""; }
   if(ROLE==="tv"){ layer.innerHTML=""; app.className="tv"+(S.screen==="game"?" wide":"");
     if(!Net.mode || !TVC){ app.innerHTML=`<div class="col" style="gap:4px;margin-top:10vh"><span class="eyebrow">Poker Tracker · TV view</span><h1>No table code</h1></div><div class="card"><span class="soft">Open the TV link from the iPad's menu (Menu, then TV view).</span></div>`; return; }
     if(!S.players || !S.players.length || S.screen==="setup"){ app.innerHTML=`<div class="col" style="gap:4px;margin-top:10vh"><span class="eyebrow">Poker Tracker · TV view · Table ${esc(TVC)}</span><h1>Waiting for the game to start</h1></div><div class="card"><span class="soft">${NI.connected===false?"Connecting…":"This screen shows the table once the iPad starts the game. It updates by itself."}</span></div>`; return; }
@@ -2097,6 +2099,11 @@ function renderLayer(){
       <span class="soft" style="font-size:15px">The last thing that happened: <b style="color:var(--text)">${esc(last?last.t:"nothing yet")}</b></span>
       <span class="small muted">Undo takes back that step. Tap Undo again from the top bar if you need to go back further.</span>
       <div class="grid2"><button class="btn-ghost btn-big" data-a="undono">Keep it</button><button class="btn-gold btn-big" data-a="undoyes" ${undoStack.length?"":"disabled"}>Undo it</button></div>`); }
+  if(s.type==="music") return wrap(`<h2>Background music</h2>
+    <span class="soft" style="font-size:14px">Soft music made by the app, playing on this iPad only. Game sounds keep their own setting.</span>
+    <div class="seg" role="radiogroup" aria-label="Music">${[["off","Off","Silence"],["lounge","Lounge","Slow, soft jazz"],["casino","Casino","Livelier, with a quiet crowd"]].map(([v,l,d])=>{ const on=v==="off"?!Music.on:(Music.on&&Music.style===v); return `<button role="radio" aria-checked="${on}" class="${on?"on":""}" data-a="music" data-v="${v}"><b>${l}</b><span class="small">${d}</span></button>`; }).join("")}</div>
+    <label for="mvol">Volume</label><input id="mvol" type="range" min="0" max="100" step="1" data-in="musicvol" value="${Math.round(Music.vol*100)}" aria-label="Music volume">
+    <button class="btn-gold btn-big" data-a="close">Done</button>`);
   if(s.type==="look") return wrap(`<h2>Table look</h2>${lookHTML()}<button class="btn-gold btn-big" data-a="close">Done</button>`);
   if(s.type==="tv") return wrap(renderTV());
   if(s.type==="replay") return wrap(replayHTML());
@@ -2244,6 +2251,7 @@ function lookHTML(){
   return `<label>Table look</label>
     <span class="small muted">Felt colour</span>
     <div class="swrow" role="radiogroup" aria-label="Felt colour">${FELTS.map(([v,l])=>`<button class="sw ${f===v?"on":""}" role="radio" aria-checked="${f===v}" data-a="setfelt" data-v="${v}"><span class="fz" style="background:${FELTC[v]}"></span>${l}</button>`).join("")}</div>
+    <label class="chk"><input type="checkbox" data-in="fourc" ${st.fourc?"checked":""}> Four-colour deck: <span style="color:#C8282E">♥ red</span>, <span style="color:#1F64C8">♦ blue</span>, <span style="color:#178046">♣ green</span>, ♠ black</label>
     <span class="small muted">Card backs (virtual cards)</span>
     <div class="swrow" role="radiogroup" aria-label="Card backs">${BACKS.map(([v,l])=>`<button class="sw ${b===v?"on":""}" role="radio" aria-checked="${b===v}" data-a="setback" data-v="${v}"><span class="bk" style="background:${BACKC[v]}"></span>${l}</button>`).join("")}</div>`;
 }
@@ -2320,6 +2328,7 @@ function renderMenu(){
       <button class="menu-item" data-a="rules">How to play ${esc((RULES[CARDMODE()]||RULES.real).name)}</button>
       ${S.lastHand&&S.screen==="game"?`<button class="menu-item" data-a="repopen">Replay the last hand</button>`:""}
       <button class="menu-item" data-a="sheet" data-s="look">Table look (felt and card backs)</button>
+      <button class="menu-item" data-a="sheet" data-s="music">Background music${Music.on?" · on":""}</button>
       ${Net.mode&&S.code?`<button class="menu-item" data-a="sheet" data-s="tv">TV view (show the table on a TV or laptop)</button>`:""}
       ${S.screen==="game"?`<button class="menu-item" data-a="sheet" data-s="brk">${S.brk?"On a break":"Take a break"}</button>`:""}
       ${S.screen==="game"?`<button class="menu-item" data-a="editopen">Edit players (names, points, leaving)</button>`:""}
@@ -2953,7 +2962,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.8";
+const APP_V="2026-12-06.9";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -2990,6 +2999,50 @@ function pileTarget(box,c){ if(!box) return null; const col=box.querySelector('.
 let fxLayer=null;
 function fxL(){ if(!fxLayer||!fxLayer.isConnected){ fxLayer=document.createElement("div"); fxLayer.id="fx"; fxLayer.setAttribute("aria-hidden","true"); document.body.appendChild(fxLayer); } return fxLayer; }
 const centerOf=el=>{ const r=el.getBoundingClientRect(); return {x:r.left+r.width/2, y:r.top+r.height/2}; };
+/* ---- background music (generated, no files): soft lounge or casino ---- */
+const Music={ctx:null, master:null, on:false, vol:0.5, style:"lounge", timer:null, next:0, step:0, noise:null, murmur:null,
+  load(){ try{ const o=JSON.parse(localStorage.getItem("poker-music")||"{}"); this.on=!!o.on; if(o.vol!=null) this.vol=o.vol; if(o.style) this.style=o.style; }catch(_){} },
+  save(){ try{ localStorage.setItem("poker-music", JSON.stringify({on:this.on, vol:this.vol, style:this.style})); }catch(_){} },
+  init(){ if(this.ctx) return true; const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return false;
+    this.ctx=new AC(); this.master=this.ctx.createGain(); this.master.gain.value=0; this.master.connect(this.ctx.destination);
+    const n=this.ctx.sampleRate*2, b=this.ctx.createBuffer(1,n,this.ctx.sampleRate), d=b.getChannelData(0); for(let i=0;i<n;i++) d[i]=Math.random()*2-1; this.noise=b; return true; },
+  level(){ return this.vol*this.vol*0.5; },
+  start(){ if(!this.init()) return; this.ctx.resume(); this.master.gain.cancelScheduledValues(this.ctx.currentTime); this.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.8);
+    if(!this.timer){ this.next=this.ctx.currentTime+0.15; this.step=0; this.timer=setInterval(()=>this.sched(),150); }
+    this.setMurmur(); },
+  stop(){ if(!this.ctx) return; this.master.gain.setTargetAtTime(0,this.ctx.currentTime,0.4); clearInterval(this.timer); this.timer=null; if(this.murmur){ try{ this.murmur.stop(this.ctx.currentTime+1.5); }catch(_){} this.murmur=null; } },
+  toggle(v){ this.on=v; this.save(); if(v) this.start(); else this.stop(); },
+  setVol(v){ this.vol=Math.max(0,Math.min(1,v)); this.save(); if(this.ctx && this.on) this.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.2); },
+  setStyle(st){ this.style=st; this.save(); if(this.on){ this.setMurmur(); } },
+  setMurmur(){ if(this.murmur){ try{ this.murmur.stop(); }catch(_){} this.murmur=null; }
+    if(this.style!=="casino" || !this.ctx) return;
+    const src=this.ctx.createBufferSource(); src.buffer=this.noise; src.loop=true; const f=this.ctx.createBiquadFilter(); f.type="bandpass"; f.frequency.value=420; f.Q.value=0.6;
+    const g=this.ctx.createGain(); g.gain.value=0.05; const lfo=this.ctx.createOscillator(), lg=this.ctx.createGain(); lfo.frequency.value=0.13; lg.gain.value=0.02; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(); this.murmur=src; },
+  tone(freq,t,dur,type,gain,cut,att,rel){ const c=this.ctx, o=c.createOscillator(), g=c.createGain(), f=c.createBiquadFilter();
+    o.type=type; o.frequency.value=freq; f.type="lowpass"; f.frequency.value=cut; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(gain,t+att); g.gain.setTargetAtTime(0,t+dur,rel);
+    o.connect(f); f.connect(g); g.connect(this.master); o.start(t); o.stop(t+dur+rel*6); },
+  brush(t,gain){ const c=this.ctx, s=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(); s.buffer=this.noise; f.type="highpass"; f.frequency.value=4500;
+    g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(0.0005,t+0.18); s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t+0.25); },
+  sched(){ if(!this.ctx) return; const casino=this.style==="casino", beat=60/(casino?96:76);
+    // ii-V-I-vi in C, then in F for variety: chords as MIDI notes
+    const prog=[[50,53,57,60],[43,53,55,59],[48,52,55,59],[45,52,55,60],[50,53,57,60],[43,53,55,59],[48,52,55,59],[52,55,59,62]];
+    const bass=[38,31,36,33,38,31,36,40], mf=m=>440*Math.pow(2,(m-69)/12);
+    while(this.next < this.ctx.currentTime+0.8){
+      const t=this.next, bar=Math.floor(this.step/4)%prog.length, b=this.step%4, ch=prog[bar];
+      if(b===0) ch.forEach((m,k)=>this.tone(mf(m+12),t+k*0.02,beat*3.6,"triangle",0.05,1400,0.35,0.6));
+      if(b===0||b===2) this.tone(mf(bass[bar]+(b===2?7:0)),t,beat*0.9,"sine",0.22,600,0.02,0.15);
+      if(b===1||b===3) this.brush(t,casino?0.05:0.035);
+      if(Math.random()<(casino?0.55:0.4)){ const m=ch[Math.floor(Math.random()*4)]+24+(Math.random()<.3?2:0), off=Math.random()<.5?0:beat/2;
+        this.tone(mf(m),t+off,beat*0.6,casino?"sine":"triangle",casino?0.05:0.04,casino?3500:2200,0.01,casino?0.5:0.3); }
+      if(casino && Math.random()<0.05){ [0,4,7,12].forEach((k,j)=>this.tone(mf(84+k),t+j*0.09,0.25,"sine",0.025,6000,0.005,0.35)); }
+      this.next+=beat; this.step++;
+    }
+  }
+};
+Music.load();
+document.addEventListener("pointerdown", ()=>{ if(Music.on && ROLE==="table" && (!Music.ctx || Music.ctx.state!=="running" || !Music.timer)) Music.start(); }, {passive:true});
+document.addEventListener("visibilitychange", ()=>{ if(!Music.ctx || !Music.on) return; if(document.hidden) Music.ctx.suspend(); else Music.ctx.resume(); });
 const ChipSnd={ctx:null, buf:null, on:(()=>{ try{ return localStorage.getItem("poker-chip-sound")!=="off"; }catch(_){ return true; } })(),
   unlock(){ try{ if(!this.ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return; this.ctx=new C();
       const n=Math.floor(this.ctx.sampleRate*0.045), b=this.ctx.createBuffer(1,n,this.ctx.sampleRate), d=b.getChannelData(0);
@@ -3251,6 +3304,7 @@ document.addEventListener("click", e=>{
     case "close": { const wasOpts=ui.sheet&&ui.sheet.type==="opts"; ui.sheet=null; ui.formError=""; if(wasOpts) commit(); else render(); break; }
     case "seatmove": { const n=P().length, j=(i+(+el.dataset.d)+n)%n; swapSeats(i,j); commit(); break; }
     case "undo": undo(); break;
+    case "music": { const v=el.dataset.v; if(v==="off") Music.toggle(false); else { Music.setStyle(v); Music.toggle(true); } render(); break; }
     case "eav": ui.sheet={type:"avpick", id:+el.dataset.i}; render(); break;
     case "eavset": { const p=ALL().find(x=>x.id===ui.sheet.id); if(p){ if(el.dataset.e!=null) p.emoji=el.dataset.e; if(el.dataset.c) p.color=el.dataset.c; rememberPlayers([p]); commit(); } break; }
     case "eavdone": ui.sheet={type:"edit"}; render(); break;
@@ -3313,6 +3367,8 @@ document.addEventListener("input", e=>{
   if(k==="pname"){ S.draftPlayers[+el.dataset.i]=el.value; save(); return; }
   if(k==="tgjack"){ S.settings.tgjack=el.checked; save(); render(); return; }
   if(k==="l9bank"){ S.settings.l9bank=el.checked; save(); render(); return; }
+  if(k==="fourc"){ S.settings.fourc=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
+  if(k==="musicvol"){ Music.setVol(+el.value/100); return; }
   if(k==="coach"){ S.settings.coach=el.checked; save(); render(); return; }
   if(k==="automove"||k==="hints"){ S.settings[k]=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
   if(k==="learn"){ S.settings.learn=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
@@ -3411,7 +3467,7 @@ function tvWatch(){
   if(S.code){ hostConnect(); publish(); }
 })();
 
-window.__poker={ev:{bestHand,handName,l9Score,cmpScore}, pz:{pzCombo,pzBeats,pzVal}, tg:{tgIsMeld,tgPoints,tgAct}, cp:{cpAuto,cpFoul,eval3}, commit:()=>commit(), showdown:()=>{ startShowdown(); commit(); }, get Snd(){return Snd;}, get S(){return S;}, get PH(){return typeof PH!=="undefined"?PH:null;}, get NI(){return NI;}, act, beginBetting, award};
+window.__poker={get Music(){ return Music; }, ev:{bestHand,handName,l9Score,cmpScore}, pz:{pzCombo,pzBeats,pzVal}, tg:{tgIsMeld,tgPoints,tgAct}, cp:{cpAuto,cpFoul,eval3}, commit:()=>commit(), showdown:()=>{ startShowdown(); commit(); }, get Snd(){return Snd;}, get S(){return S;}, get PH(){return typeof PH!=="undefined"?PH:null;}, get NI(){return NI;}, act, beginBetting, award};
 })();
 </script>
 
