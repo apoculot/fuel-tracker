@@ -234,6 +234,8 @@
   .rrow{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:4px 8px} .rrow b{font-size:14px}
   .rtabs{display:flex;gap:6px;flex-wrap:wrap} .rtabs button{min-height:34px;padding:0 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--soft);font-size:13px;font-weight:700}
   .rtabs button.on{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
+  .coach{display:flex;flex-direction:column;gap:6px;background:#22351F;border:2px solid var(--gold);border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.45}
+  .coach b{color:var(--gold)}
   .pc.flipin{animation:flipIn .55s cubic-bezier(.2,.8,.2,1) both}
   @keyframes flipIn{0%{transform:rotateY(90deg) scale(.8);opacity:.3}100%{transform:none;opacity:1}}
   .hand{display:flex;gap:5px;justify-content:center}
@@ -1048,7 +1050,19 @@ function cpReveal(){
 const PR_GAMES=[["holdem","Texas Hold'em"],["lucky9","Lucky 9"],["pusoy","Pusoy Dos"],["tongits","Tong-its"],["cpoker","Pusoy (13 cards)"]];
 const PR_NAMES=["Maria","Jun","Lito"];   // computer players
 function botMove(p){
-  const m=CARDMODE(), h=S.hands[p.id]||[];
+  const m=CARDMODE(), h=S.hands[p.id]||[], lv=S.settings.bot||"normal";
+  if(lv==="easy" && m==="pusoy"){ const L=S.pz.last; const hi=pzHint(h);
+    if(!L){ const sorted=h.slice().sort((a,b)=>pzVal(a)-pzVal(b)); pzAct("play",[S.pz.first?S.pz.low:sorted[0]]); return; }
+    if(hi.cards.length && Math.random()<.8 && !pzAct("play",hi.cards)) return; pzAct("pass"); return; }
+  if(lv==="hard" && m==="pusoy" && S.pz.last){ const hi=pzHint(h);
+    const others=P().filter(q=>q!==p && S.hands[q.id] && S.hands[q.id].length).map(q=>S.hands[q.id].length), danger=Math.min(...others)<=3;
+    if(hi.cards.length && hi.cards.some(c=>c[0]==="2") && !danger && h.length>4){ pzAct("pass"); return; } }
+  if(m==="tongits" && lv!=="normal"){ const z=S.tg;
+    if(lv==="easy"){ if(z.phase==="draw"){ tgAct("draw"); return; }
+      const hi=tgHint(h,p.id); if(hi.kind==="meld" && Math.random()<.6 && !tgAct("meld",{cards:hi.cards})) return;
+      const c=h[Math.floor(Math.random()*h.length)], hiC=h.slice().sort((a,b)=>tgPts(b)-tgPts(a))[0]; tgAct("disc",{cards:[Math.random()<.5?c:hiC]}); return; }
+    if(lv==="hard" && z.phase==="draw" && tgCanCall(p.id) && tgPoints(h)<=13 && !tgAct("call")) return; }
+  if(m==="cpoker") return;
   if(m==="pusoy"){ const hi=pzHint(h); if(hi.cards.length && !pzAct("play",hi.cards)) return; if(S.pz.last) pzAct("pass"); else pzAct("play",[S.pz.first?S.pz.low:h.slice().sort((a,b)=>pzVal(a)-pzVal(b))[0]]); return; }
   if(m==="tongits"){ const z=S.tg;
     if(z.phase==="draw"){ if(tgCanCall(p.id) && tgPoints(h)<=8 && !tgAct("call")) return;
@@ -1057,12 +1071,24 @@ function botMove(p){
     if(hi.kind==="meld" && h.length>hi.cards.length+0 && !tgAct("meld",{cards:hi.cards})) return;
     if(hi.kind==="sap" && !tgAct("sap",{cards:hi.cards, m:hi.m})) return;
     const c=hi.kind==="disc"?hi.cards[0]:h.slice().sort((a,b)=>tgPts(b)-tgPts(a))[0]; tgAct("disc",{cards:[c]}); return; }
-  if(isDrawing()){ const t=l9Score(h)[2]; l9act(t<=4||(t===5&&Math.random()<.5)?"draw":"stay"); return; }
+  if(isDrawing()){ const t=l9Score(h)[2], sc=l9Score(h);
+    if(sc[0]){ l9act("stay"); return; }
+    if(lv==="easy"){ l9act(t<=5||(t<=7&&Math.random()<.3)?"draw":"stay"); return; }
+    l9act(t<=4||(t===5&&(lv==="hard"||Math.random()<.5))?"draw":"stay"); return; }
   const toCall=Math.max(0,S.curBet-p.bet), opp=P().filter(q=>q!==p&&!q.folded&&!q.out&&!q.waiting).length;
   const eq=estimateWin(h,Math.max(1,opp)), minT=minRaiseTarget(p), maxT=p.bet+p.chips, canRaise=maxT>=minT&&maxT>S.curBet;
-  const raise=()=>{ if(maxT<=minT) act("allin"); else act("raise",minT); };
-  if(toCall<=0){ if(canRaise && eq>=62 && Math.random()<.7) raise(); else act("check"); return; }
+  const raiseTo=t=>{ t=Math.max(minT,Math.min(maxT,Math.round(t))); if(t>=maxT) act("allin"); else act("raise",t); };
+  const raise=()=>raiseTo(lv==="hard"?Math.max(minT, S.curBet+Math.round(pot()*0.6)):minT);
   const odds=100*toCall/(pot()+toCall);
+  if(lv==="easy"){
+    if(toCall<=0){ if(canRaise && eq>=85 && Math.random()<.5) raise(); else act("check"); return; }
+    if(eq>=odds-8 || Math.random()<.25) act(toCall>=p.chips?"allin":"call"); else act("fold"); return; }
+  if(lv==="hard"){
+    if(toCall<=0){ if(canRaise && (eq>=58 || (opp<=2 && Math.random()<.14))) raise(); else act("check"); return; }
+    if(canRaise && (eq>=72 || (eq>=45 && Math.random()<.1))) raise();
+    else if(eq>=odds+2) act(toCall>=p.chips?"allin":"call");
+    else act("fold"); return; }
+  if(toCall<=0){ if(canRaise && eq>=62 && Math.random()<.7) raise(); else act("check"); return; }
   if(canRaise && eq>=78 && Math.random()<.5) raise();
   else if(eq>=odds+5 || (toCall<=S.settings.minRaise && eq>=30)) act(toCall>=p.chips?"allin":"call");
   else act("fold");
@@ -1072,9 +1098,11 @@ function practiceTick(){
   const later=(ms,fn)=>{ ui.botT=setTimeout(()=>{ ui.botT=null; if(S.screen==="game" && !S.result){ try{ fn(); }catch(e){ console.error(e); } } practiceTick(); }, ms); };
   if(S.prompt){ later(900,()=>{ if(S.prompt){ snapshot(); beginBetting(); commit(); } }); return; }
   if(CARDMODE()==="cpoker"){ if(S.cp && !S.cp.sets && cpActive().some(q=>q.id!==0 && !S.cp.ready[q.id]))
-      later(1400,()=>{ cpActive().filter(q=>q.id!==0 && !S.cp.ready[q.id]).forEach(q=>{ const set=cpAuto(S.hands[q.id]); if(set) cpSet(q.id,set); }); commit(); }); return; }
+      later(1400,()=>{ cpActive().filter(q=>q.id!==0 && !S.cp.ready[q.id]).forEach(q=>{ let set=null;
+        if(S.settings.bot==="easy" && Math.random()<.7){ const h=S.hands[q.id].slice().sort((a,b)=>RV(b)-RV(a)); const t={b:h.slice(0,5), m:h.slice(5,10), f:h.slice(10)}; if(!cpFoul(t)) set=t; }
+        set=set||cpAuto(S.hands[q.id]); if(set) cpSet(q.id,set); }); commit(); }); return; }
   if(CARDMODE()==="tongits" && S.tg && S.tg.fight){ const f=S.tg.fight, q=P().find(x=>x.id!==0 && x.id!==f.caller && S.hands[x.id] && !f.resp[x.id]);
-    if(q) later(1100,()=>{ if(S.tg.fight && !S.tg.fight.resp[q.id]){ tgResp(q.id, tgPoints(S.hands[q.id])<=12?"challenge":"fold"); commit(); } }); return; }
+    if(q) later(1100,()=>{ if(S.tg.fight && !S.tg.fight.resp[q.id]){ const lim={easy:20,normal:12,hard:9}[S.settings.bot||"normal"]; tgResp(q.id, tgPoints(S.hands[q.id])<=lim?"challenge":"fold"); commit(); } }); return; }
   if(S.turn<0) return; const p=P()[S.turn]; if(!p || p.id===0) return;
   later(800+Math.random()*600,()=>{ const q=P()[S.turn]; if(!q || q.id!==p.id || S.prompt || S.turn<0) return; botMove(q); commit(); });
 }
@@ -1088,6 +1116,9 @@ function renderPracticeSetup(){
       ${g==="tongits"?`<span class="soft">Tong-its is always you and 2 computer players.</span>`:`<div class="seg" role="radiogroup" aria-label="Computer players">${[1,2,3].map(k=>`<button role="radio" aria-checked="${n===k}" class="${n===k?"on":""}" data-a="prbots" data-v="${k}"><b>${k}</b></button>`).join("")}</div>`}
       <div class="grid2"><div class="col" style="gap:6px"><label for="pst">Starting points</label><input id="pst" type="number" inputmode="numeric" data-in="start" value="${st.start}"></div>
       <div class="col" style="gap:6px"><label for="pan">${g==="cpoker"?"Points per row":"Pot money"}</label><input id="pan" type="number" inputmode="numeric" data-in="ante" value="${st.ante}"></div></div>
+      <label>Computer skill</label>
+      <div class="seg" role="radiogroup" aria-label="Computer skill">${[["easy","Easy","Plays loosely, makes mistakes"],["normal","Normal","Sensible play"],["hard","Hard","Bluffs, saves strong cards"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.bot||"normal")===v}" class="${(st.bot||"normal")===v?"on":""}" data-a="prbot" data-v="${v}"><b>${l}</b><span class="small">${d}</span></button>`).join("")}</div>
+      <label class="chk"><input type="checkbox" data-in="coach" ${st.coach!==false?"checked":""}> Coach: a short tip after each hand</label>
       <div class="col" style="gap:6px"><label for="prr">Rounds (0 = no limit)</label><input id="prr" type="number" inputmode="numeric" data-in="rounds" value="${st.rounds}"></div>
     </div>
     ${ui.setupError?`<div class="err" role="alert">${esc(ui.setupError)}</div>`:""}
@@ -1098,13 +1129,13 @@ function practiceStart(){
   const st=S.settings, g=st.cards&&PR_GAMES.some(x=>x[0]===st.cards)?st.cards:"holdem", n=g==="tongits"?2:(st.bots||2);
   if(!(st.start>=MIN_START)){ ui.setupError="Starting points must be at least "+MIN_START+"."; render(); return; }
   if(!(st.ante>=MIN_ANTE) || st.ante>=st.start){ ui.setupError="Pot money must be at least "+MIN_ANTE+" and less than the starting points."; render(); return; }
-  ui.setupError=""; Object.assign(st,{cards:g, blinds:false, rebuys:false, timer:0, learn:false, hints:true, tgpay:st.tgpay||"pot", minRaise:st.minRaise||st.ante});
+  ui.setupError=""; ui.dec=[]; Object.assign(st,{cards:g, blinds:false, rebuys:false, timer:0, learn:false, hints:true, tgpay:st.tgpay||"pot", minRaise:st.minRaise||st.ante});
   S.draftPlayers=["You", ...PR_NAMES.slice(0,n)];
   S.code=""; startGame(); PH.replay=false; PH.cp=null; commit();
 }
 function practiceBar(){
   const g=(PR_GAMES.find(x=>x[0]===CARDMODE())||[,""])[1];
-  return `<div class="pbar"><span class="eyebrow">Practice · ${esc(g)}</span><div class="row" style="gap:8px">
+  return `<div class="pbar"><span class="eyebrow">Practice · ${esc(g)} · ${esc({easy:"Easy",normal:"Normal",hard:"Hard"}[S.settings.bot||"normal"])}</span><div class="row" style="gap:8px">
     ${S.screen==="game"&&S.result?`<button class="btn-gold" data-a="award">Next round</button>`:""}
     ${S.screen==="over"?`<button class="btn-gold" data-a="prstart">Play again</button>`:""}
     ${S.screen==="game"?`<button class="btn-ghost" data-a="undo" ${undoStack.length?"":"disabled"}>Undo</button>`:""}
@@ -1115,6 +1146,59 @@ function practiceStrip(){
     const won=S.result&&((S.result.pots||[]).some(pt=>pt.winners.includes(i))||(S.result.top||[]).includes(p.id)||(S.result.pays||[]).some(x=>x.to===p.id));
     return `<div class="pso ${turn?"on":""} ${won?"won":""} ${p.folded||p.out?"dim":""}"><b>${esc(p.name)}</b><span class="pts">${fmt(p.chips)}</span>
       <span class="small">${p.out?"Out":p.folded?"Folded":p.bet?"Bet "+fmt(p.bet):(st||"&nbsp;")}</span>${n&&!p.folded&&!p.out?`<span class="small muted">${n} card${n>1?"s":""}</span>`:""}</div>`; }).join("")}</div>`;
+}
+/* ---- practice coach ---- */
+function coachNote(a){
+  if(S.screen!=="game" || S.settings.coach===false || S.result) return;
+  if(ui.decR!==S.round){ ui.decR=S.round; ui.dec=[]; }
+  const me=P().find(p=>p.id===0), h=S.hands[0]||[], m=CARDMODE(); if(!me) return;
+  if(m==="holdem"||m==="lucky9"){
+    if(a.t==="draw"||a.t==="stay"){ ui.dec.push({k:"l9", t:a.t, v:l9Score(h)[2], trip:!!l9Score(h)[0]}); return; }
+    if(!["check","call","raise","fold","allin"].includes(a.t) || P()[S.turn]!==me) return;
+    const opp=P().filter(q=>q!==me&&!q.folded&&!q.out&&!q.waiting).length, toCall=Math.max(0,S.curBet-me.bet);
+    ui.dec.push({k:"bet", t:a.t, st:STG()[S.stage], eq:estimateWin(h,Math.max(1,opp)), need:toCall?Math.round(100*toCall/(pot()+toCall)):0, toCall}); return; }
+  if(m==="pusoy" && a.t==="pzpass"){ const hi=pzHint(h); if(hi.cards.length && !hi.cards.some(c=>c[0]==="2")) ui.dec.push({k:"pzpass", alt:hi.cards}); return; }
+  if(m==="tongits" && a.t==="tgdisc" && a.cards && a.cards[0]){ const c=a.cards[0]; const near=h.some(o=>o!==c && (o[0]===c[0] || (o[1]===c[1] && Math.abs(tgRank(o)-tgRank(c))<=2)));
+    if(near) ui.dec.push({k:"tgnear", c}); if(tgPts(c)<=3 && h.some(o=>tgPts(o)===10 && o!==c)) ui.dec.push({k:"tglow", c}); }
+}
+function coachTips(){
+  const R=S.result, me=P().find(p=>p.id===0), m=CARDMODE(), tips=[], dec=ui.decR===S.round?(ui.dec||[]):[];
+  if(!R || !me) return tips;
+  if(m==="holdem"||m==="lucky9"){
+    dec.filter(d=>d.k==="l9").forEach(d=>{ if(d.trip && d.t==="draw") tips.push("You drew with three of a kind: that hand already beats everything, so stay.");
+      else if(d.t==="stay" && d.v<=4) tips.push(`You stayed on ${d.v}. Most players draw on 4 or less, because a third card usually improves it.`);
+      else if(d.t==="draw" && d.v>=6) tips.push(`You drew on ${d.v}. Staying on 6 or more is usually better: a third card often makes it worse.`); });
+    dec.filter(d=>d.k==="bet").forEach(d=>{
+      if(d.t==="fold" && d.toCall && d.eq>=d.need+12) tips.push(`Folding at the ${d.st.toLowerCase()} was too careful: you had about ${d.eq}% to win and only needed ${d.need}% to call.`);
+      else if((d.t==="call"||d.t==="allin") && d.toCall && d.eq+12<d.need) tips.push(`Calling at the ${d.st.toLowerCase()} cost you: you had about ${d.eq}% to win but needed ${d.need}%.`);
+      else if(d.t==="check" && d.eq>=70) tips.push(`At the ${d.st.toLowerCase()} you had about ${d.eq}% to win. Betting there makes the others pay to stay in.`);
+      else if(d.t==="raise" && d.eq<25) tips.push(`Your raise at the ${d.st.toLowerCase()} was a bluff (about ${d.eq}% to win). Bluff sometimes, not often.`); });
+    if(!tips.length && dec.some(d=>d.k==="bet")) tips.push("Good decisions this hand: your calls and folds matched your chances.");
+  }
+  if(m==="pusoy"){ const n=dec.filter(d=>d.k==="pzpass").length, left=(S.hands[0]||[]).length;
+    if(n) tips.push(`You passed ${n} time${n>1?"s":""} when you could have played without using a 2, for example ${dec.find(d=>d.k==="pzpass").alt.map(cardShort).join(" ")}.`);
+    if(left>=6) tips.push(`You finished with ${left} cards. Leading with pairs and 5-card hands gets rid of cards faster.`);
+    if(!tips.length) tips.push(left?`You had ${left} card${left>1?"s":""} left. Keep one strong card, like a 2, to win back the lead near the end.`:"You went out first. Well played!"); }
+  if(m==="tongits"){ const E=S.tg&&S.tg.end, pts=E?E.pts[0]:null;
+    if(E && E.burned.includes(0)) tips.push("You were burned (no meld laid down). Lay a meld down early so you can win a draw or the stock-out.");
+    const near=dec.filter(d=>d.k==="tgnear"); if(near.length) tips.push(`You discarded the ${near.map(d=>cardShort(d.c)).slice(0,3).join(", ")} even though it was close to a meld. Discard cards that don't connect.`);
+    if(dec.some(d=>d.k==="tglow")) tips.push("You discarded a low card while holding a 10-point card. Throw high cards first to keep your points down.");
+    if(pts!=null && pts>=30 && !tips.length) tips.push(`You finished with ${pts} points. Getting rid of picture cards early lowers your score if someone calls a draw.`);
+    if(!tips.length) tips.push("Solid hand: your discards kept your melds together."); }
+  if(m==="cpoker" && S.cp && S.cp.sets && S.cp.sets[0]){
+    const auto=cpAuto(S.hands[0]); const mine=S.cp.sets[0];
+    if(auto){ const sc=set=>{ let t=0; Object.keys(S.cp.sets).map(Number).filter(id=>id!==0).forEach(id=>{ const o=S.cp.sets[id]; if(cpFoul(set)){ t-=6; return; } if(cpFoul(o)){ t+=6; return; }
+          let w=0,l=0; ["f","m","b"].forEach(k=>{ const c=cmpScore(k==="f"?eval3(set.f):eval5(set[k]), k==="f"?eval3(o.f):eval5(o[k])); if(c>0) w++; else if(c<0) l++; }); t+=(w-l)*((w===3||l===3)?2:1); }); return t; };
+      const a=sc(auto), b=sc(mine), u=S.settings.ante|0;
+      if(a>b) tips.push(`The suggested arrangement would have scored ${a>0?"+":""}${a*u} instead of ${b>0?"+":""}${b*u}: back ${cpRowName(auto,"b")}, middle ${cpRowName(auto,"m")}, front ${cpRowName(auto,"f")}.`);
+      else tips.push("Your rows were as good as the app's suggestion. Nice arranging!"); } }
+  return tips.slice(0,3);
+}
+function coachHTML(){
+  if(ROLE!=="practice" || S.settings.coach===false || !S.result) return "";
+  if(!ui.coach || ui.coach.k!==S.round+":"+(S.log||[]).length){ ui.coach={k:S.round+":"+(S.log||[]).length, tips:coachTips()}; }
+  if(!ui.coach.tips.length) return "";
+  return `<div class="coach"><b>🎓 Coach</b>${ui.coach.tips.map(t=>`<span>${esc(t)}</span>`).join("")}</div>`;
 }
 function renderPracticePanel(){
   const me=P().find(p=>p.id===0); if(!me) return "";
@@ -1353,7 +1437,7 @@ function renderNow(){
     if(S.screen==="setup"){ app.className=""; app.innerHTML=renderPracticeSetup(); layer.innerHTML=renderLayer(); return; }
     const mine=myTurn(); if(mine && !PH.wasMine){ if(PH.sound) Snd.chime(); turnFlash(); } PH.wasMine=mine;
     app.className="practice phone";
-    app.innerHTML=`<div class="pside">${practiceBar()}${S.screen==="game"?practiceStrip():""}<div id="ppanel" class="col" style="gap:12px">${renderPracticePanel()}</div></div>`;
+    app.innerHTML=`<div class="pside">${practiceBar()}${S.screen==="game"?practiceStrip():""}${S.screen==="game"?coachHTML():""}<div id="ppanel" class="col" style="gap:12px">${renderPracticePanel()}</div></div>`;
     layer.innerHTML=ui.sheet&&ui.sheet.type==="action"?"":renderLayer();   // the phone panel shows its own action confirm
     return; }
   if(ui.replaced){ app.className=""; app.innerHTML=renderReplaced(); layer.innerHTML=renderLayer(); return; }
@@ -2776,7 +2860,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.5";
+const APP_V="2026-12-06.6";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -3072,6 +3156,7 @@ document.addEventListener("click", e=>{
     case "rules": ui.sheet={type:"rules", g:el.dataset.g||CARDMODE()}; render(); break;
     case "prgame": S.settings.cards=el.dataset.v; save(); render(); break;
     case "prbots": S.settings.bots=+el.dataset.v; save(); render(); break;
+    case "prbot": S.settings.bot=el.dataset.v; save(); render(); break;
     case "prstart": practiceStart(); break;
     case "pquit": clearTimeout(ui.botT); ui.botT=null; { const st=S.settings; S=freshState(); S.settings={...S.settings, ...st}; } undoStack=[]; PH.replay=false; save(); render(); break;
     case "undoyes": { const r=ui.undoReq; ui.undoReq=null; if(!undoStack.length){ ui.sheet=null; render(); break; }
@@ -3126,6 +3211,7 @@ document.addEventListener("input", e=>{
   const el=e.target, k=el.dataset.in; if(!k) return;
   if(k==="pname"){ S.draftPlayers[+el.dataset.i]=el.value; save(); return; }
   if(k==="tgjack"){ S.settings.tgjack=el.checked; save(); render(); return; }
+  if(k==="coach"){ S.settings.coach=el.checked; save(); render(); return; }
   if(k==="automove"||k==="hints"){ S.settings[k]=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
   if(k==="learn"){ S.settings.learn=el.checked; save(); if(ROLE==="table"&&S.screen==="game") commit(); else render(); return; }
   if(k==="blinds"||k==="rebuys"){ S.settings[k]=el.checked; save(); render(); return; }
@@ -3210,7 +3296,7 @@ function tvWatch(){
   }, c=>{ if(c!==NI.connected){ NI.connected=c; render(); } });
 }
 (function boot(){
-  if(ROLE==="practice"){ Net.send=(code,act)=>{ setTimeout(()=>{ NI.claims={0:PH.cid}; hostApply(act); if(PH.pending){ PH.pending=false; render(); } },0); return Promise.resolve(); };
+  if(ROLE==="practice"){ Net.send=(code,act)=>{ setTimeout(()=>{ NI.claims={0:PH.cid}; try{ coachNote(act); }catch(e){ console.error(e); } hostApply(act); if(PH.pending){ PH.pending=false; render(); } },0); return Promise.resolve(); };
     const s=load(); if(s && s.S){ S=s.S; undoStack=s.undoStack||[]; } PH.cid=PH.cid||"me"; render(); practiceTick(); return; }
   if(ROLE==="tv"){ S=freshState(); render(); tvWatch(); Wake.on(); return; }
   const s=load();
