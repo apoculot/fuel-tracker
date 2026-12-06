@@ -78,7 +78,7 @@
   #app.wide{max-width:none;height:100vh;height:100dvh;min-height:0;overflow:hidden;padding:calc(12px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));gap:10px}
   .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .tablearea{position:relative;flex:1;min-height:360px}
-  .felt{position:absolute;inset:24% 22%;border-radius:50%;background:radial-gradient(ellipse at 50% 38%,var(--f1) 0%,var(--f2) 58%,var(--f3) 100%);border:16px solid #5A3A22;box-shadow:inset 0 0 0 3px #7C5735,inset 0 12px 40px rgba(0,0,0,.35),0 20px 60px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}
+  .felt{position:absolute;inset:24% 22%;border-radius:50%;background:radial-gradient(ellipse 60% 45% at 50% 32%,rgba(255,244,210,.16),rgba(255,244,210,0) 70%) padding-box,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .13 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") padding-box,radial-gradient(ellipse at 50% 38%,var(--f1) 0%,var(--f2) 58%,var(--f3) 100%) padding-box,linear-gradient(165deg,#9A673C 0%,#6B4426 22%,#4A2D17 48%,#6E4729 70%,#3B2412 100%) border-box;border:16px solid transparent;box-shadow:inset 0 0 0 2px rgba(255,214,150,.18),inset 0 14px 46px rgba(0,0,0,.42),inset 0 -6px 30px rgba(0,0,0,.3),0 0 0 3px #2A190C,0 4px 0 6px rgba(255,220,160,.07),0 26px 70px rgba(0,0,0,.6),0 0 140px rgba(255,226,160,.08);display:flex;align-items:center;justify-content:center}
   .potbox{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 10%}
   .potlbl{font-size:14px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#CFE3D6}
   .potnum{font-size:clamp(44px,6vw,80px);font-weight:800;color:var(--gold);line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 rgba(0,0,0,.25)}
@@ -366,6 +366,19 @@
   .potpiles{display:flex;gap:7px;align-items:flex-end;justify-content:center;min-height:34px;margin:2px 0 4px}
   .betstack .stk i{left:0}
   .betstack b{color:var(--gold);font-weight:800;font-size:15px;background:rgba(10,30,20,.62);border-radius:999px;padding:2px 9px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .podium{display:flex;justify-content:center;align-items:flex-end;gap:10px;margin:8px 0 4px;min-height:270px}
+  .podcol{display:flex;flex-direction:column;align-items:center;width:min(30%,150px)}
+  .podwho{display:flex;flex-direction:column;align-items:center;gap:3px;margin-bottom:8px;animation:podpop .5s cubic-bezier(.2,1.4,.4,1) both}
+  .podwho b{font-size:16px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .podwho span{color:var(--gold);font-weight:800}
+  .podav{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#10201A;border:3px solid #0E2219;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+  .p1 .podav{width:70px;height:70px;font-size:32px;border-color:var(--gold);box-shadow:0 0 0 3px rgba(227,181,79,.35),0 0 30px rgba(227,181,79,.5)}
+  .podcrown{font-size:28px;margin-bottom:-6px;animation:podbob 1.6s ease-in-out infinite}
+  .podb{width:100%;border-radius:12px 12px 4px 4px;display:flex;justify-content:center;padding-top:10px;font-size:34px;font-weight:900;color:rgba(0,0,0,.35);transform-origin:bottom;animation:podrise .7s cubic-bezier(.2,.8,.3,1) both;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 8px 20px rgba(0,0,0,.4)}
+  .p1 .podb{background:linear-gradient(180deg,#F6D27A,#C99A35)} .p2 .podb{background:linear-gradient(180deg,#E4E7EC,#A9AFB9)} .p3 .podb{background:linear-gradient(180deg,#E3A77A,#A8673B)}
+  @keyframes podrise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  @keyframes podpop{from{transform:translateY(30px) scale(.6);opacity:0}to{transform:none;opacity:1}}
+  @keyframes podbob{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-4px) rotate(6deg)}}
+  @media (prefers-reduced-motion: reduce){ .podb,.podwho,.podcrown{animation:none} }
 </style>
 </head>
 <body>
@@ -2141,6 +2154,18 @@ function minRaiseTarget(p){
   return S.curBet===0 ? Math.max(S.settings.minRaise,1) : S.curBet+S.lastRaise;
 }
 
+/* ---- game-over podium ---- */
+function podiumHTML(ranked, score){
+  const top=ranked.slice(0,3); if(top.length<2) return "";
+  const PAL=["#5B9BF0","#F08A5B","#B07CF0","#3FBFA8","#F06B8E","#A3C95B","#8E9BF5","#D7A27A"];
+  const ini=n=>{ const w=String(n||"?").trim().split(/\s+/).filter(Boolean); return ((w.length>1?w[0][0]+w[w.length-1][0]:(w[0]||"?")[0])||"?").toUpperCase(); };
+  const av=(p,k)=>`<span class="podav" style="background:${p.color||PAL[k%PAL.length]}">${p.emoji?esc(p.emoji):esc(ini(p.name))}</span>`;
+  const order=top.length===2?[1,0]:[1,0,2], H=[150,112,84], D=[0.9,0.45,0.15];
+  if(typeof confetti==="function" && window.__podK!==S.gameId+":"+S.round){ window.__podK=S.gameId+":"+S.round; setTimeout(()=>{ try{ confetti(); }catch(_){} }, 1500); }
+  return `<div class="podium" aria-label="Top ${top.length}">${order.map(k=>{ const p=top[k]; return `<div class="podcol p${k+1}">
+      <div class="podwho" style="animation-delay:${D[k]+0.45}s">${k===0?'<span class="podcrown">👑</span>':""}${av(p,k)}<b>${esc(p.name)}</b><span>${fmt(score(p))}</span></div>
+      <div class="podb" style="height:${H[k]}px;animation-delay:${D[k]}s"><span>${k+1}</span></div></div>`; }).join("")}</div>`;
+}
 function renderOver(){
   const useNet=ALL().some(p=>(p.rebuys|0)>0), score=p=>useNet?netOf(p):p.chips;
   const ranked=ALL().slice().sort((a,b)=>score(b)-score(a));
@@ -2148,6 +2173,7 @@ function renderOver(){
   const title = winners.length>1 ? "Tie: "+winners.map(p=>esc(p.name)).join(" & ") : esc(ranked[0].name)+" wins";
   return `
   <div class="col" style="gap:4px"><span class="eyebrow">Game over · ${S.round} round${S.round===1?"":"s"} played</span><h1>${title}</h1></div>
+  ${podiumHTML(ranked,score)}
   <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line);font-size:18px"><span><strong>${i+1}.</strong> ${esc(p.name)}${(p.rebuys|0)?` <span class="small muted">(${p.rebuys} rebuy${p.rebuys>1?"s":""})</span>`:""}${p.leftRound?` <span class="small muted">(left after round ${p.leftRound})</span>`:""}</span>
     <span class="col" style="gap:0;align-items:flex-end"><strong class="${score(p)===top?"gold":""}">${fmt(p.chips)}</strong>${useNet?`<span class="small muted">${netOf(p)>=0?"+":""}${fmt(netOf(p))} net</span>`:""}</span></div>`).join("")}</div>
   ${useNet?`<span class="small muted">Ranked by net result: final points minus everything bought in.</span>`:""}
@@ -3042,7 +3068,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.11";
+const APP_V="2026-12-06.12";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});

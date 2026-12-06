@@ -83,6 +83,19 @@
   .updbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;background:var(--gold);color:var(--gold-ink);border-radius:14px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:12px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:92vw}
   .updbar button{background:var(--gold-ink);color:var(--gold);min-height:40px;border-radius:10px;padding:0 14px;flex:none}
   label.restore{cursor:pointer}
+  .podium{display:flex;justify-content:center;align-items:flex-end;gap:10px;margin:8px 0 4px;min-height:270px}
+  .podcol{display:flex;flex-direction:column;align-items:center;width:min(30%,150px)}
+  .podwho{display:flex;flex-direction:column;align-items:center;gap:3px;margin-bottom:8px;animation:podpop .5s cubic-bezier(.2,1.4,.4,1) both}
+  .podwho b{font-size:16px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .podwho span{color:var(--gold);font-weight:800}
+  .podav{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#10201A;border:3px solid #0E2219;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+  .p1 .podav{width:70px;height:70px;font-size:32px;border-color:var(--gold);box-shadow:0 0 0 3px rgba(227,181,79,.35),0 0 30px rgba(227,181,79,.5)}
+  .podcrown{font-size:28px;margin-bottom:-6px;animation:podbob 1.6s ease-in-out infinite}
+  .podb{width:100%;border-radius:12px 12px 4px 4px;display:flex;justify-content:center;padding-top:10px;font-size:34px;font-weight:900;color:rgba(0,0,0,.35);transform-origin:bottom;animation:podrise .7s cubic-bezier(.2,.8,.3,1) both;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 8px 20px rgba(0,0,0,.4)}
+  .p1 .podb{background:linear-gradient(180deg,#F6D27A,#C99A35)} .p2 .podb{background:linear-gradient(180deg,#E4E7EC,#A9AFB9)} .p3 .podb{background:linear-gradient(180deg,#E3A77A,#A8673B)}
+  @keyframes podrise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  @keyframes podpop{from{transform:translateY(30px) scale(.6);opacity:0}to{transform:none;opacity:1}}
+  @keyframes podbob{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-4px) rotate(6deg)}}
+  @media (prefers-reduced-motion: reduce){ .podb,.podwho,.podcrown{animation:none} }
 </style>
 </head>
 <body>
@@ -403,10 +416,23 @@ function minRaiseTarget(p){
   return S.curBet===0 ? Math.max(S.settings.minRaise,1) : S.curBet+S.lastRaise;
 }
 
+/* ---- game-over podium ---- */
+function podiumHTML(ranked, score){
+  const top=ranked.slice(0,3); if(top.length<2) return "";
+  const PAL=["#5B9BF0","#F08A5B","#B07CF0","#3FBFA8","#F06B8E","#A3C95B","#8E9BF5","#D7A27A"];
+  const ini=n=>{ const w=String(n||"?").trim().split(/\s+/).filter(Boolean); return ((w.length>1?w[0][0]+w[w.length-1][0]:(w[0]||"?")[0])||"?").toUpperCase(); };
+  const av=(p,k)=>`<span class="podav" style="background:${p.color||PAL[k%PAL.length]}">${p.emoji?esc(p.emoji):esc(ini(p.name))}</span>`;
+  const order=top.length===2?[1,0]:[1,0,2], H=[150,112,84], D=[0.9,0.45,0.15];
+  if(typeof confetti==="function" && window.__podK!==S.gameId+":"+S.round){ window.__podK=S.gameId+":"+S.round; setTimeout(()=>{ try{ confetti(); }catch(_){} }, 1500); }
+  return `<div class="podium" aria-label="Top ${top.length}">${order.map(k=>{ const p=top[k]; return `<div class="podcol p${k+1}">
+      <div class="podwho" style="animation-delay:${D[k]+0.45}s">${k===0?'<span class="podcrown">👑</span>':""}${av(p,k)}<b>${esc(p.name)}</b><span>${fmt(score(p))}</span></div>
+      <div class="podb" style="height:${H[k]}px;animation-delay:${D[k]}s"><span>${k+1}</span></div></div>`; }).join("")}</div>`;
+}
 function renderOver(){
   const ranked=P().map(p=>p).sort((a,b)=>b.chips-a.chips);
   return `
   <div class="col" style="gap:4px"><span class="eyebrow">Game over · ${S.round} rounds</span><h1>${esc(ranked[0].name)} wins</h1></div>
+  ${podiumHTML(ranked,p=>p.chips)}
   <div class="card">${ranked.map((p,i)=>`<div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><strong>${i+1}.</strong> ${esc(p.name)}</span><strong class="${i===0?"gold":""}">${fmt(p.chips)}</strong></div>`).join("")}</div>
   <button class="btn-ghost" data-a="sheet" data-s="log">View game log</button>
   <button class="btn-gold btn-big" data-a="newgame">New game</button>`;
@@ -638,7 +664,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.11";
+const APP_V="2026-12-06.12";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
