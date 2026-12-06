@@ -227,6 +227,13 @@
   .pwide .pside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-right:4px}
   .pbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border-radius:14px;padding:8px 10px}
   .pbar .btn-gold,.pbar .btn-ghost{min-height:40px;padding:0 14px;border-radius:10px}
+  .avgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px} .avb{min-height:46px;font-size:24px;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:0;color:var(--text)}
+  .avb.on{border-color:var(--gold);background:#2A3E22} .avprev{display:flex;align-items:center;gap:12px} .avprev b{font-size:18px} .avbtn{background:none;border:0;padding:0;min-height:0}
+  .rules{display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.5;color:var(--soft)} .rules p{margin:0} .rules b{color:var(--text)}
+  .rules .hand.rh{display:inline-flex;gap:2px;vertical-align:middle;margin:2px 0} .rlist{display:flex;flex-direction:column;gap:4px}
+  .rrow{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:4px 8px} .rrow b{font-size:14px}
+  .rtabs{display:flex;gap:6px;flex-wrap:wrap} .rtabs button{min-height:34px;padding:0 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--soft);font-size:13px;font-weight:700}
+  .rtabs button.on{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
   .pc.flipin{animation:flipIn .55s cubic-bezier(.2,.8,.2,1) both}
   @keyframes flipIn{0%{transform:rotateY(90deg) scale(.8);opacity:.3}100%{transform:none;opacity:1}}
   .hand{display:flex;gap:5px;justify-content:center}
@@ -549,7 +556,15 @@ const Snd={ctx:null,
 const PALETTE=["#5B9BF0","#F08A5B","#B07CF0","#3FBFA8","#F06B8E","#A3C95B","#8E9BF5","#D7A27A"];
 const colorOf=(p,i)=> (p&&p.color) || PALETTE[((i==null?0:i)%PALETTE.length+PALETTE.length)%PALETTE.length];
 const initialsOf=name=>{ const w=String(name||"?").trim().split(/\s+/).filter(Boolean); return ((w.length>1?w[0][0]+w[w.length-1][0]:(w[0]||"?")[0])||"?").toUpperCase(); };
-const avatar=(p,i,size)=>`<span class="ava" style="background:${colorOf(p,i)};width:${size}px;height:${size}px;font-size:${Math.round(size*0.42)}px" aria-hidden="true">${esc(initialsOf(p.name))}</span>`;
+const avatar=(p,i,size)=>`<span class="ava" style="background:${colorOf(p,i)};width:${size}px;height:${size}px;font-size:${Math.round(size*(p&&p.emoji?0.58:0.42))}px" aria-hidden="true">${p&&p.emoji?esc(p.emoji):esc(initialsOf(p.name))}</span>`;
+const EMOJIS=["😎","🦁","🐯","🐼","🦊","🐸","🐵","🐶","🐱","🦄","🐙","🦈","🐲","🦅","🌟","🔥","⚡","🍀","🎲","🃏","💎","👑","🎯","🚀","🌶️","🥭","⚓","🎸"];
+function avPickHTML(p, i, act){
+  return `<div class="avprev">${avatar(p,i,64)}<b>${esc(p.name)}</b></div>
+    <span class="eyebrow">Picture</span>
+    <div class="avgrid">${[["","Aa"],...EMOJIS.map(e=>[e,e])].map(([e,l])=>`<button class="avb ${(p.emoji||"")===e?"on":""}" data-a="${act}" data-e="${e}" aria-label="${e?"Picture "+e:"Initials"}">${esc(l)}</button>`).join("")}</div>
+    <span class="eyebrow">Colour</span>
+    <div class="avgrid">${PALETTE.map(c=>`<button class="avb ${colorOf(p,i)===c?"on":""}" data-a="${act}" data-c="${c}" aria-label="Colour ${c}"><span style="display:block;width:28px;height:28px;border-radius:50%;background:${c};margin:auto"></span></button>`).join("")}</div>`;
+}
 
 /* ---------- playing cards ---------- */
 const RANKS="23456789TJQKA", SUITSYM={S:"♠",H:"♥",D:"♦",C:"♣"};
@@ -662,7 +677,8 @@ function startGame(){
   const regs=regulars(), used=new Set();
   const pickColor=(name,i)=>{ const r=regs.find(x=>x.name.toLowerCase()===name.toLowerCase()); let c=r&&r.color&&!used.has(r.color)?r.color:null;
     if(!c) c=PALETTE.find(x=>!used.has(x))||PALETTE[i%PALETTE.length]; used.add(c); return c; };
-  S.players=names.map((name,i)=>({id:i,name,color:pickColor(name,i),chips:st.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:false}));
+  const emojiOf=name=>{ const r=regs.find(x=>x.name.toLowerCase()===name.toLowerCase()); return (r&&r.emoji)||""; };
+  S.players=names.map((name,i)=>({id:i,name,color:pickColor(name,i),emoji:emojiOf(name),chips:st.start,bet:0,total:0,folded:false,allIn:false,acted:false,out:false,waiting:false}));
   S.gameId=Date.now().toString(36)+Math.random().toString(36).slice(2,6); S.tb={}; S.histSaved=false; S.lastPayout=null; S.stats={}; S.left=[]; S.brk=null;
   S.dealer=0; S.round=0; S.log=[]; undoStack=[];
   S.screen="game"; if(ROLE!=="practice") rememberPlayers(S.players);
@@ -1066,7 +1082,7 @@ function renderPracticeSetup(){
   const st=S.settings, g=st.cards&&PR_GAMES.some(x=>x[0]===st.cards)?st.cards:"holdem", n=g==="tongits"?2:(st.bots||2);
   return `<div class="col" style="gap:4px"><span class="eyebrow">Poker Tracker</span><h1>Practice against the computer</h1>
     <span class="soft">Just you on this device. The computer plays the other seats. Nothing is sent online.</span></div>
-    <div class="card"><label>Game</label>
+    <div class="card"><div class="row between"><label>Game</label><button class="linkbtn" style="min-height:32px" data-a="rules" data-g="${g}">How to play</button></div>
       <div class="seg" role="radiogroup" aria-label="Game">${PR_GAMES.map(([v,l])=>`<button role="radio" aria-checked="${g===v}" class="${g===v?"on":""}" data-a="prgame" data-v="${v}"><b>${l}</b></button>`).join("")}</div></div>
     <div class="card"><label>Computer players</label>
       ${g==="tongits"?`<span class="soft">Tong-its is always you and 2 computer players.</span>`:`<div class="seg" role="radiogroup" aria-label="Computer players">${[1,2,3].map(k=>`<button role="radio" aria-checked="${n===k}" class="${n===k?"on":""}" data-a="prbots" data-v="${k}"><b>${k}</b></button>`).join("")}</div>`}
@@ -1104,6 +1120,7 @@ function renderPracticePanel(){
   const me=P().find(p=>p.id===0); if(!me) return "";
   if(S.screen==="over") return renderPhoneOver(me);
   if(PH.replay) return `${phTop("Last hand")}${replayHTML()}`;
+  if(PH.rules) return `${phTop("How to play")}${rulesHTML(PH.rules)}`;
   if(CARDMODE()==="pusoy") return renderPhonePusoy(me);
   if(CARDMODE()==="tongits") return renderPhoneTongits(me);
   if(CARDMODE()==="cpoker") return renderPhoneCP(me);
@@ -1519,6 +1536,7 @@ function hostApply(a){
   if(ui.replaced) return;
   if(a && a.t==="react"){ hostReact(a); return; }
   if(a && a.t==="seat"){ hostSeat(a); return; }
+  if(a && a.t==="avatar"){ const p=ALL().find(x=>x.id===a.pid); if(p && NI.claims[a.pid]===a.cid){ if(typeof a.e==="string" && (a.e===""||EMOJIS.includes(a.e))) p.emoji=a.e; if(PALETTE.includes(a.c)) p.color=a.c; rememberPlayers([p]); commit(); } return; }
   if(a && a.t==="undoreq"){ if(NI.claims[a.pid]===a.cid && S.screen==="game"){ const q=ALL().find(x=>x.id===a.pid);
       ui.undoReq={pid:a.pid, name:q?q.name:"A player", at:Date.now()}; ui.sheet={type:"undoreq"}; ChipSnd.click(); render(); } return; }
   if(S.brk) return;
@@ -1589,7 +1607,7 @@ function renderSetup(){
     </div>
   </div>
   <div class="card">
-    <label>Cards</label>
+    <div class="row between"><label>Cards</label><button class="linkbtn" style="min-height:32px" data-a="rules" data-g="${st.cards||"real"}">How to play</button></div>
     <div class="seg" role="radiogroup" aria-label="Cards">${[["real","Real cards","Use a physical deck"],["holdem","Virtual: Texas Hold'em","The app deals; cards on phones"],["lucky9","Virtual: Lucky 9","The app deals; closest to 9 wins; three of a kind beats all"],["pusoy","Virtual: Pusoy Dos","2 to 4 players; first to empty their hand wins"],["tongits","Virtual: Tong-its","3 players; rummy with melds and sapaw"],["cpoker","Virtual: Pusoy (13 cards)","2 to 4 players; arrange three poker hands"]].map(([v,l,d])=>`<button role="radio" aria-checked="${(st.cards||"real")===v}" class="${(st.cards||"real")===v?"on":""}" data-a="setcards" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join("")}</div>
     ${st.cards==="tongits"?`<span class="small muted">No betting. Everyone puts in the pot money and the winner takes it. For exactly 3 players: the dealer gets 13 cards and starts by discarding, the others get 12. Win by using up every card (Tong-its), by calling a draw and having the lowest points, or with the lowest points when the stock runs out. Ace counts 1, picture cards 10.</span>
     <label>How the winner gets paid</label>
@@ -1907,6 +1925,9 @@ function renderLayer(){
   if(s.type==="stats") return wrap(renderStats());
   if(s.type==="brk") return wrap(renderBreakPick());
   if(s.type==="edit") return wrap(renderEdit());
+  if(s.type==="avpick"){ const p=ALL().find(x=>x.id===s.id); if(!p) return ""; const i=P().indexOf(p);
+    return wrap(`<h2>Avatar</h2>${avPickHTML(p,i,"eavset")}<button class="btn-gold btn-big" data-a="eavdone">Done</button>`); }
+  if(s.type==="rules") return wrap(rulesHTML(s.g||CARDMODE()));
   if(s.type==="menu") return wrap(renderMenu());
   if(s.type==="undoreq"){ const r=ui.undoReq||{}, last=(S.log||[]).slice(-1)[0];
     return wrap(`<h2>${esc(r.name||"A player")} asks to undo</h2>
@@ -2093,6 +2114,39 @@ function replayHTML(){
     <div class="replist">${list.map((t,j)=>`<button class="${j===k?"on":""}" data-a="repgo" data-k="${j}">${j+1}. ${esc(t)}</button>`).join("")}</div>
     <button class="btn-ghost btn-big" data-a="${closeA}">Close</button>`;
 }
+const C=(...cs)=>`<span class="hand rh">${cs.map(c=>cardHTML(c,"sm")).join("")}</span>`;
+const RULES={
+  real:{name:"Poker (real cards)", body:()=>`<p>Deal real cards yourselves. The app keeps the points, the pot and whose turn it is.</p>
+    <p><b>Each round:</b> everyone puts in the pot money. Players take turns to <b>check</b> (nothing owed), <b>bet or raise</b>, <b>call</b> (match the bet), or <b>fold</b> (give up the hand). <b>All-in</b> means betting every point you have.</p>
+    <p>When the betting ends, show your cards. Tap the winner's seat on the iPad and the app pays them the pot.</p>`},
+  holdem:{name:"Texas Hold'em", body:()=>`<p>Each player gets 2 private cards. 5 shared cards are dealt face up in the middle: 3 (the flop), then 1 (the turn), then 1 (the river), with a round of betting before each and after the last.</p>
+    <p>Make the best 5-card hand from your 2 cards and the 5 shared ones. Best to worst:</p>
+    <div class="rlist">${[["Straight flush",["9H","TH","JH","QH","KH"]],["Four of a kind",["7C","7D","7H","7S","2C"]],["Full house",["KC","KD","KH","4S","4C"]],["Flush",["2D","6D","9D","JD","AD"]],["Straight",["5C","6D","7H","8S","9C"]],["Three of a kind",["QC","QD","QH","3S","8C"]],["Two pair",["JC","JD","5H","5S","AC"]],["Pair",["TC","TD","3H","7S","KC"]],["High card",["AC","JD","8H","4S","2C"]]].map(([n,cs])=>`<div class="rrow"><b>${n}</b>${C(...cs)}</div>`).join("")}</div>
+    <p>Bet when your hand is strong, check or call when it's fair, and fold when someone bets big and your hand is weak. The last player left, or the best hand at the end, wins the pot.</p>`},
+  lucky9:{name:"Lucky 9", body:()=>`<p>Each player gets 2 cards. Add up the values and keep only the last digit: ${C("7H","5C")} is 12, so it counts as <b>2</b>. Picture cards and 10s count 0, Ace counts 1.</p>
+    <p>Closest to <b>9</b> wins. Before betting, everyone chooses to <b>draw</b> one more card or <b>stay</b>. Most people draw on 0 to 4 and stay on 6 to 9.</p>
+    <p><b>Three of a kind</b> beats everything, like ${C("7H","7D","7C")}. Then a <b>natural 9</b> (9 with just two cards) like ${C("9C","KS")} beats a three-card 9.</p>
+    ${S.settings.l9bank?`<p><b>Banker game:</b> one player is the banker each round. Everyone else bets against the banker, then draws or stays, banker last. Beat the banker to win your bet; lose and the banker takes it; a tie gets your bet back.</p>`:""}`},
+  pusoy:{name:"Pusoy Dos", body:()=>`<p>All the cards are dealt. The goal: be the first to get rid of all your cards.</p>
+    <p>Cards rank from 3 (lowest) up to 2 (highest): ${C("3C","9D","KH","AS","2D")}. For equal numbers, suits rank ♣ ♠ ♥ ♦.</p>
+    <p>Whoever has the lowest card starts and must play it. Each next player must play the <b>same number of cards</b>, but higher, or pass. You can play a single card, a pair ${C("8S","8H")}, three of a kind, or a 5-card hand: straight, flush, full house, four of a kind plus one card, or a straight flush.</p>
+    <p>Passing only skips that turn. When everyone else passes, the last player to play starts again with anything.</p>`},
+  tongits:{name:"Tong-its", body:()=>`<p>For 3 players. The dealer gets 13 cards and starts by discarding, the others get 12. The rest is the stock.</p>
+    <p><b>Melds</b> are 3 or 4 of a kind ${C("6C","6D","6H")}, or 3 or more in a row of one suit ${C("4S","5S","6S")}. Ace is low only.</p>
+    <p><b>On your turn:</b> draw from the stock, or take the last discard if it makes a meld with your cards. Then lay down melds, add cards to any meld on the table (<b>sapaw</b>), and discard one card.</p>
+    <p><b>Winning:</b> use up every card (<b>Tong-its</b>); or, before drawing, <b>call a draw</b> if you have a meld laid down: anyone with a meld can challenge, and the lowest points wins; or have the lowest points when the stock runs out. Ace counts 1, picture cards 10. A player with no meld laid down is <b>burned</b> and can't win a draw.</p>`},
+  cpoker:{name:"Pusoy (13 cards)", body:()=>`<p>Each player gets 13 cards and arranges them into three poker hands:</p>
+    <div class="rlist"><div class="rrow"><b>Front · 3 cards</b>${C("4C","4H","KD")}</div><div class="rrow"><b>Middle · 5 cards</b>${C("9C","9D","JH","JS","2C")}</div><div class="rrow"><b>Back · 5 cards</b>${C("3H","7H","8H","QH","AH")}</div></div>
+    <p>The back must be at least as strong as the middle, and the middle at least as strong as the front, or the hand is a <b>foul</b> and loses every row.</p>
+    <p>Each pair of players compares front with front, middle with middle, back with back. Each row won is worth the pot money, and winning all three rows against someone doubles it. Poker hand ranks are the same as in Texas Hold'em.</p>`}
+};
+function rulesHTML(g){
+  const cur=RULES[g]?g:"real", close=ROLE==="phone"||ROLE==="practice"?"prulesx":"close", sw=ROLE==="phone"||ROLE==="practice"?"prulesg":"rules";
+  return `<h2>How to play ${esc(RULES[cur].name)}</h2>
+    <div class="rtabs">${Object.keys(RULES).map(k=>`<button class="${k===cur?"on":""}" data-a="${sw}" data-g="${k}">${esc(RULES[k].name)}</button>`).join("")}</div>
+    <div class="rules">${RULES[cur].body()}</div>
+    <button class="btn-gold btn-big" data-a="${close}">Got it</button>`;
+}
 function renderMenu(){
   return `<h2>Menu</h2>
     <div class="col">
@@ -2100,6 +2154,7 @@ function renderMenu(){
       ${CARDMODE()==="holdem"||CARDMODE()==="lucky9"?`<button class="menu-item" data-a="learntoggle">Learning mode: ${S.settings.learn?"on":"off"}</button>`:""}
       <button class="menu-item" data-a="backup">Back up this game (save a file)</button>
       <button class="menu-item" data-a="sheet" data-s="stats">Player stats</button>
+      <button class="menu-item" data-a="rules">How to play ${esc((RULES[CARDMODE()]||RULES.real).name)}</button>
       ${S.lastHand&&S.screen==="game"?`<button class="menu-item" data-a="repopen">Replay the last hand</button>`:""}
       <button class="menu-item" data-a="sheet" data-s="look">Table look (felt and card backs)</button>
       ${Net.mode&&S.code?`<button class="menu-item" data-a="sheet" data-s="tv">TV view (show the table on a TV or laptop)</button>`:""}
@@ -2154,7 +2209,7 @@ function renderEdit(){
   const ed=ui.edit||{};
   return `<h2>Edit players</h2>
     <span class="soft" style="font-size:14px">Change a name, fix someone's points, or mark a player who's leaving. A leaving player finishes this round, then leaves the table and keeps their place in the final standings. Point fixes are noted in the game log.</span>
-    <div class="col" style="gap:8px">${P().map((p,i)=>{ const d=ed[p.id]||{}; return `<div class="edr">${avatar(p,i,30)}
+    <div class="col" style="gap:8px">${P().map((p,i)=>{ const d=ed[p.id]||{}; return `<div class="edr"><button class="avbtn" data-a="eav" data-i="${p.id}" aria-label="Change ${esc(p.name)}'s avatar">${avatar(p,i,34)}</button>
       <input data-in="ename" data-i="${p.id}" value="${esc(d.name!=null?d.name:p.name)}" maxlength="20" aria-label="Name">
       <input data-in="epts" data-i="${p.id}" type="number" inputmode="numeric" min="0" value="${d.chips!=null?d.chips:p.chips}" aria-label="${esc(p.name)}'s points">
       <button class="leavebtn ${(d.leaving!=null?d.leaving:p.leaving)?"on":""}" data-a="eleave" data-i="${p.id}">${(d.leaving!=null?d.leaving:p.leaving)?"Leaving":"Leave"}</button></div>`; }).join("")}</div>
@@ -2295,7 +2350,7 @@ function undoAskHTML(){
   if(PH.undoAsk && Date.now()-PH.undoAsk<30000 && !ans) return `<div class="banner wait">Undo request sent. Waiting for the dealer…</div>`;
   return "";
 }
-const undoLink=()=>S.screen==="game"&&!(PH.undoAsk&&Date.now()-PH.undoAsk<30000)?`<button class="linkbtn" data-a="pundo">Ask for undo</button>`:"";
+const undoLink=()=>`<button class="linkbtn" data-a="prules">How to play</button>${ROLE==="practice"?"":`<button class="linkbtn" data-a="pav">My avatar</button>`}`+(S.screen==="game"&&!(PH.undoAsk&&Date.now()-PH.undoAsk<30000)?`<button class="linkbtn" data-a="pundo">Ask for undo</button>`:"");
 function hintHTML(){
   if(S.settings.hints===false || !myTurn()) return "";
   const txt=PH.hintText && PH.hintKey===S.rev ? PH.hintText : "";
@@ -2327,7 +2382,9 @@ function renderPhone(){
   if(!me) return renderPhoneJoin();
   if(S.screen==="over") return renderPhoneOver(me);
   if(PH.seatPick) return renderSeatPick(me);
+  if(PH.avPick){ const i=P().indexOf(me); return `${phTop("My avatar")}${avPickHTML(me,i,"pavset")}<button class="btn-gold btn-big" data-a="pavdone">Done</button>`; }
   if(PH.replay) return `${phTop("Last hand")}${replayHTML()}`;
+  if(PH.rules) return `${phTop("How to play")}${rulesHTML(PH.rules)}`;
   if(CARDMODE()==="pusoy") return renderPhonePusoy(me);
   if(CARDMODE()==="tongits") return renderPhoneTongits(me);
   if(CARDMODE()==="cpoker") return renderPhoneCP(me);
@@ -2676,7 +2733,7 @@ function rememberPlayers(ps){
   const l=regulars();
   ps.slice().reverse().forEach(p=>{ const n=String(p.name||"").trim(); if(!n || /^Player \d+$/.test(n)) return;
     const i=l.findIndex(r=>r.name.toLowerCase()===n.toLowerCase()); const old=i>=0?l.splice(i,1)[0]:{};
-    l.unshift({name:n, color:p.color||old.color||null}); });
+    l.unshift({name:n, color:p.color||old.color||null, emoji:p.emoji!=null?p.emoji:(old.emoji||"")}); });
   saveRegulars(l);
 }
 function regularsHTML(){
@@ -2719,7 +2776,7 @@ function restoreFrom(file){
 }
 
 /* ---------- new version check ---------- */
-const APP_V="2026-12-06.4";
+const APP_V="2026-12-06.5";
 function checkUpdate(){
   if(!location.protocol.startsWith("http")) return;
   fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{ if(j && j.v && j.v!==APP_V) showUpdate(); }).catch(()=>{});
@@ -2838,6 +2895,13 @@ document.addEventListener("click", e=>{
       case "ptb": if(!myTurn()) return; Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"timebank", at:Date.now()}).catch(()=>{}); toast("Time bank requested: +30 seconds"); return;
       case "pl9": if(!myTurn()||PH.pending) return; phoneSend(el.dataset.t); return;
       case "plist": PH.showList=!PH.showList; render(); return;
+      case "prules": PH.rules=el.dataset.g||CARDMODE(); render(); return;
+      case "prulesg": PH.rules=el.dataset.g; render(); return;
+      case "prulesx": PH.rules=null; render(); return;
+      case "pav": PH.avPick=true; render(); return;
+      case "pavdone": PH.avPick=false; render(); return;
+      case "pavset": { const me=P().find(p=>p.id===PH.pid); if(!me) return; if(el.dataset.e!=null) me.emoji=el.dataset.e; if(el.dataset.c) me.color=el.dataset.c; render();
+        Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"avatar", e:me.emoji||"", c:me.color, at:Date.now()}).catch(()=>{}); return; }
       case "pundo": { if(PH.undoAsk && Date.now()-PH.undoAsk<30000) return; PH.undoAsk=Date.now(); PH.undoAskK=(S.undoAns&&S.undoAns.k)||0; render();
         Net.send(PH.code,{pid:PH.pid, cid:PH.cid, t:"undoreq", at:Date.now()}).catch(()=>{}); return; }
       case "phint": { const raw=(PH.hand&&PH.hand.r===S.round?PH.hand.c:null)||[]; let h;
@@ -3002,6 +3066,10 @@ document.addEventListener("click", e=>{
     case "close": { const wasOpts=ui.sheet&&ui.sheet.type==="opts"; ui.sheet=null; ui.formError=""; if(wasOpts) commit(); else render(); break; }
     case "seatmove": { const n=P().length, j=(i+(+el.dataset.d)+n)%n; swapSeats(i,j); commit(); break; }
     case "undo": undo(); break;
+    case "eav": ui.sheet={type:"avpick", id:+el.dataset.i}; render(); break;
+    case "eavset": { const p=ALL().find(x=>x.id===ui.sheet.id); if(p){ if(el.dataset.e!=null) p.emoji=el.dataset.e; if(el.dataset.c) p.color=el.dataset.c; rememberPlayers([p]); commit(); } break; }
+    case "eavdone": ui.sheet={type:"edit"}; render(); break;
+    case "rules": ui.sheet={type:"rules", g:el.dataset.g||CARDMODE()}; render(); break;
     case "prgame": S.settings.cards=el.dataset.v; save(); render(); break;
     case "prbots": S.settings.bots=+el.dataset.v; save(); render(); break;
     case "prstart": practiceStart(); break;
