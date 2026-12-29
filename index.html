@@ -18,7 +18,16 @@
     var APP = 'https://script.google.com/macros/s/AKfycbxs2TUo1M8z2fvmglE1q2-yJjz4ZNlcP7VnkNN6trfanRC7-HFYCenlqGZhr4TFYO0/exec';
     var adding = false;
     try { adding = sessionStorage.getItem('ft.adding') === '1'; } catch (e) { adding = false; }
-    if (/[?&]app=1\b/.test(location.search) && !adding) location.replace(APP);
+    var going = /[?&]app=1\b/.test(location.search) && !adding;
+    if (going) {
+      // Draw the car first, then go: the phone keeps showing this page until Google answers.
+      document.documentElement.className = 'going';
+      var left = false, go = function () { if (!left) { left = true; location.replace(APP); } };
+      requestAnimationFrame(function () { requestAnimationFrame(go); });
+      setTimeout(go, 250);
+      // Back button: the page can come back from memory, so go again.
+      addEventListener('pageshow', function (e) { if (e.persisted) location.replace(APP); });
+    }
   </script>
   <style>
     :root { --bg: #F7F6F2; --ink: #2C2C2A; --muted: #5F5E5A; --teal: #185FA5; --line: #E2E0D8; }
@@ -36,9 +45,21 @@
     .card h2 { margin: 0 0 8px; font-size: 18px; }
     ol { margin: 0; padding-left: 22px; } li { margin: 4px 0; }
     [hidden] { display: none !important; }
+    /* The same car on the road as the app's own loading screen. */
+    #drive { display: none; text-align: center; padding: 54px 16px; font-size: 15px; }
+    .going, .going body { background: #F2F1EC; }
+    .going main { display: none; }
+    .going #drive { display: block; }
+    .lroad { position: relative; width: 150px; height: 34px; margin: 0 auto 10px; }
+    .lroad::after { content: ""; position: absolute; left: 0; right: 0; top: 26px; height: 3px; background: repeating-linear-gradient(90deg, #F5B800 0 12px, transparent 12px 22px); animation: lane .6s linear infinite; }
+    .lroad svg { position: absolute; left: 58px; top: 0; width: 30px; height: 30px; color: #2B2F36; animation: bob .5s ease-in-out infinite alternate; }
+    @keyframes lane { to { background-position: -22px 0; } }
+    @keyframes bob { to { transform: translateY(-2px); } }
+    @media (prefers-reduced-motion: reduce) { .lroad::after, .lroad svg { animation: none; } }
   </style>
 </head>
 <body>
+  <div id="drive" role="status"><div class="lroad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 17h-2v-6l2-5h9l4 5h1a2 2 0 0 1 2 2v4h-2m-4 0h-6m-6-6h15m-6 0v-5"/></svg></div><p>Opening Fuel Tracker…</p></div>
   <main>
     <img class="logo" src="logo.svg" alt="">
     <h1>Fuel Tracker</h1>
