@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Add fill-up</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Add fill-up">
   <meta name="theme-color" content="#185FA5">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -15,10 +17,10 @@
   <link rel="manifest" href="manifest.webmanifest">
   <script>
     // Opened from the quick-add icon (?app=1, fresh tab): go straight to the fill-up form.
-    var APP = 'https://script.google.com/macros/s/AKfycbxs2TUo1M8z2fvmglE1q2-yJjz4ZNlcP7VnkNN6trfanRC7-HFYCenlqGZhr4TFYO0/exec';
+    var APP = '../?app=1&add=1';
     var adding = false;
     try { adding = sessionStorage.getItem('ft.addingQuick') === '1'; } catch (e) { adding = false; }
-    if (/[?&]app=1\b/.test(location.search) && !adding) location.replace(APP + '?add=1');
+    if (/[?&]app=1\b/.test(location.search) && !adding) location.replace(APP);
   </script>
   <style>
     :root { --bg: #F7F6F2; --ink: #2C2C2A; --muted: #5F5E5A; --teal: #185FA5; --line: #E2E0D8; }
@@ -61,7 +63,7 @@
     </div>
   </main>
   <script>
-    document.getElementById('open').href = APP + '?add=1';
+    document.getElementById('open').href = APP;
     document.getElementById('add').addEventListener('click', function () {
       try { sessionStorage.setItem('ft.addingQuick', '1'); } catch (e) { /* private mode */ }
       location.href = './?app=1';

@@ -3,9 +3,9 @@
   "short_name": "Fuel",
   "start_url": "./?app=1",
   "scope": "./",
-  "display": "browser",
-  "background_color": "#F7F6F2",
-  "theme_color": "#185FA5",
+  "display": "standalone",
+  "background_color": "#F2F1EC",
+  "theme_color": "#2B2F36",
   "icons": [
     {
       "src": "icon-192.png",
@@ -30,7 +30,7 @@
     {
       "name": "Add fill-up",
       "short_name": "Add",
-      "url": "./add/?app=1",
+      "url": "./?app=1&add=1",
       "icons": [
         {
           "src": "add/icon-192.png",
