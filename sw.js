@@ -1,6 +1,6 @@
 // Keeps Fuel Tracker on the phone. Made by build-web.py; the name changes whenever a file does.
 // Only the files below are handled, so the other pages in this repo (poker and so on) are left alone.
-const V = 'fuel-b523153756';
+const V = 'fuel-d7d0c3f1e5';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'favicon-32.png', 'logo.svg', 'fonts/overpass-latin-400.woff2', 'fonts/overpass-latin-500.woff2', 'fonts/overpass-latin-600.woff2', 'fonts/overpass-latin-700.woff2', 'fonts/overpass-latin-800.woff2', 'fonts/overpass-latin-ext-400.woff2', 'fonts/overpass-latin-ext-500.woff2', 'fonts/overpass-latin-ext-600.woff2', 'fonts/overpass-latin-ext-700.woff2', 'fonts/overpass-latin-ext-800.woff2', 'fonts/overpass-mono-latin-700.woff2', 'fonts/overpass-mono-latin-ext-700.woff2'];
 const HERE = new URL('./', self.location).pathname;
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
